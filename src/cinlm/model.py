@@ -29,6 +29,8 @@ class InterventionSpec:
     ablate_shared_layers: List[int] = field(default_factory=list)
     # Programmable Router Steering (Neural Skill Patch): layer_idx -> {expert_id: delta_bias}
     router_bias_patch: Dict[int, Dict[int, float]] = field(default_factory=dict)
+    # Latent Transplant (Plato's Key): layer_idx -> (token_pos, replacement_vec[d_model])
+    override_residual: Dict[int, Tuple[int, torch.Tensor]] = field(default_factory=dict)
 
 
 @dataclass
@@ -157,6 +159,11 @@ class CinLMBlock(nn.Module):
                 layer_tel["mlp_stats"] = mlp_stats
 
         x = x + ffn_out
+        if intervention is not None and self.layer_idx in intervention.override_residual:
+            pos, vec = intervention.override_residual[self.layer_idx]
+            if -x.size(1) <= pos < x.size(1):
+                x = x.clone()
+                x[:, pos, :] = vec.to(device=x.device, dtype=x.dtype)
         if capture_telemetry and layer_tel is not None:
             layer_tel["residual_post"] = x.detach()
 

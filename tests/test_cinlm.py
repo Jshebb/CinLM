@@ -448,3 +448,78 @@ def test_hybrid_thinking_mode_and_programmable_router_steering() -> None:
         think_close_ids=[999],
     )
     assert gen.shape == (1, 12)
+
+
+def test_rsi_verifiers_and_platos_key_procrustes() -> None:
+    """Verify deterministic RSI verifiers (<calc>, JSON, logic, IFEval, anti-repetition)
+    and Plato's Key PCA-Procrustes alignment + residual override hook.
+    """
+    import importlib.util
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+
+    # 1. RSI task suite & deterministic verifiers
+    rsi_spec = importlib.util.spec_from_file_location("rsi_agent_loop", root / "scripts" / "rsi_agent_loop.py")
+    assert rsi_spec is not None and rsi_spec.loader is not None
+    rsi = importlib.util.module_from_spec(rsi_spec)
+    sys.modules["rsi_agent_loop"] = rsi
+    rsi_spec.loader.exec_module(rsi)
+
+    assert rsi.safe_calc("12 * 5 - 10") == 50.0
+    assert rsi.safe_calc("__import__('os').system('echo x')") is None
+    assert rsi.has_repetition_loop("a b c d a b c d a b c d e f g h i j")
+
+    tasks = rsi.generate_task_suite(seed=77, n_per_category=3)
+    assert len(tasks) == 12
+    for t in tasks:
+        ok, score, reason = rsi.verify_response(t, t.gold_answer)
+        assert ok and score >= 0.9, f"Gold answer failed verifier for {t.task_id}: {reason}"
+
+    # 2. Plato's Key PCA-Procrustes recovery on synthetic rotated subspace + override_residual hook
+    pk_spec = importlib.util.spec_from_file_location("platos_key", root / "scripts" / "platos_key_transplant.py")
+    assert pk_spec is not None and pk_spec.loader is not None
+    pk = importlib.util.module_from_spec(pk_spec)
+    sys.modules["platos_key"] = pk
+    pk_spec.loader.exec_module(pk)
+
+    torch.manual_seed(15)
+    # Create synthetic B = 1.5 * A @ R_true + shift in different ambient dims (d_A=48, d_B=32)
+    z_latent = torch.randn(80, 16)
+    W_a, _ = torch.linalg.qr(torch.randn(48, 16))
+    W_b, _ = torch.linalg.qr(torch.randn(32, 16))
+    A = z_latent @ W_a.T + 0.5
+    B = 1.5 * (z_latent @ W_b.T) - 0.3
+
+    align = pk.fit_pca_procrustes(A[:60], B[:60], k=16)
+    B_hat = pk.translate_vector(A[60:], align)
+    B_rand = pk.translate_vector(A[60:], align, random_control=True)
+    err_aligned = (B_hat - B[60:]).norm() / B[60:].norm()
+    err_random = (B_rand - B[60:]).norm() / B[60:].norm()
+    assert err_aligned < 1e-4, f"PCA-Procrustes failed exact recovery: err={err_aligned}"
+    assert err_random > 0.5
+
+    # Verify InterventionSpec.override_residual alters logits cleanly
+    cfg = get_preset_config("smoke")
+    model = CinLM(cfg).eval()
+    x = torch.randint(0, cfg.vocab_size, (1, 8))
+    with torch.no_grad():
+        base_logits = model(x)["logits"]
+        new_vec = torch.ones(cfg.d_model) * 2.0
+        mod_logits = model(x, intervention=InterventionSpec(override_residual={1: (-1, new_vec)}))["logits"]
+    assert (base_logits[:, -1] - mod_logits[:, -1]).abs().max().item() > 1e-2
+
+    # Verify closed-form Engram write runs cleanly and updates hashed rows
+    class _DummyTok:
+        def encode(self, s: str):
+            return type("Enc", (), {"ids": [1, 2, 3, 4, 5]})()
+
+    eng_layer = cfg.engram_layers[0]
+    before_w = model.layers[eng_layer].engram.tables[0].weight.detach().clone()
+    n_written = pk.write_translated_deltas_to_engram(
+        model, _DummyTok(), [("teste", "ok", torch.ones(cfg.d_model))], eng_layer, torch.device("cpu")
+    )
+    after_w = model.layers[eng_layer].engram.tables[0].weight.detach()
+    assert n_written == 1
+    assert (after_w - before_w).abs().max().item() > 1e-5
