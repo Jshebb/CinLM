@@ -426,6 +426,12 @@ def _load_cinlm(ckpt_path: str, device: torch.device) -> Tuple[CinLM, Dict[str, 
     return model, meta
 
 
+def _format_num(val: float) -> str:
+    if abs(val - round(val)) < 1e-6:
+        return str(int(round(val)))
+    return f"{val:.2f}".rstrip("0").rstrip(".")
+
+
 @torch.no_grad()
 def generate_for_tasks_batched(
     model: CinLM,
@@ -440,11 +446,15 @@ def generate_for_tasks_batched(
     top_k: int = 40,
     top_p: float = 0.9,
     repetition_penalty: float = 1.15,
+    execute_calc_tool: bool = False,
     log_prefix: str = "",
 ) -> List[List[str]]:
     """Left-padded parallel batched generation across multiple tasks & K rollouts.
 
     Saturates A100/L4 GPUs instead of running 1 task at a time (~15-25x faster).
+    When `execute_calc_tool=True`, intercepts `<calc>expr</calc>` emissions, evaluates
+    them deterministically with `safe_calc()`, injects ` = <exact_value>`, and continues
+    generation in a second batched pass (true neuro-symbolic REPL inference).
     Returns `List[List[str]]` of shape `[len(tasks)][num_samples]`.
     """
     im_end = tok.token_to_id("<|im_end|>")
@@ -452,10 +462,13 @@ def generate_for_tasks_batched(
     if pad_id is None:
         pad_id = 0
 
-    flat_prompts: List[Tuple[int, List[int]]] = []
     max_prompt_len = model.config.max_seq_len - max_new_tokens
-    for t_idx, task in enumerate(tasks):
-        p = format_chat_example([{"role": "user", "content": task.prompt}], mode=task.mode) + "<|im_start|><|assistant|>\n"
+    prompt_texts: List[str] = [
+        format_chat_example([{"role": "user", "content": task.prompt}], mode=task.mode) + "<|im_start|><|assistant|>\n"
+        for task in tasks
+    ]
+    flat_prompts: List[Tuple[int, List[int]]] = []
+    for t_idx, p in enumerate(prompt_texts):
         ids = tok.encode(p).ids[-max_prompt_len:]
         for _ in range(num_samples):
             flat_prompts.append((t_idx, ids))
@@ -464,42 +477,70 @@ def generate_for_tasks_batched(
     use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
     t0 = time.perf_counter()
 
-    for start in range(0, len(flat_prompts), gen_batch_size):
-        chunk = flat_prompts[start : start + gen_batch_size]
-        max_len = max(len(ids) for _, ids in chunk)
-        padded_ids = []
-        masks = []
-        for _, ids in chunk:
-            pad_n = max_len - len(ids)
-            padded_ids.append([pad_id] * pad_n + ids)
-            masks.append([False] * pad_n + [True] * len(ids))
+    def _run_chunks(items: List[Tuple[Any, List[int]]], max_tok: int, prefix: str) -> List[str]:
+        outs: List[str] = []
+        for start in range(0, len(items), gen_batch_size):
+            chunk = items[start : start + gen_batch_size]
+            max_len = max(len(ids) for _, ids in chunk)
+            padded_ids = []
+            masks = []
+            for _, ids in chunk:
+                pad_n = max_len - len(ids)
+                padded_ids.append([pad_id] * pad_n + ids)
+                masks.append([False] * pad_n + [True] * len(ids))
 
-        x = torch.tensor(padded_ids, dtype=torch.long, device=device)
-        mask = torch.tensor(masks, dtype=torch.bool, device=device)
-        with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
-            out = model.generate(
-                x,
-                max_new_tokens=max_new_tokens,
-                temperature=temperature,
-                top_k=top_k,
-                top_p=top_p,
-                repetition_penalty=repetition_penalty,
-                eos_token_id=im_end,
-                attention_mask=mask,
-            )
+            x = torch.tensor(padded_ids, dtype=torch.long, device=device)
+            mask = torch.tensor(masks, dtype=torch.bool, device=device)
+            with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
+                out = model.generate(
+                    x,
+                    max_new_tokens=max_tok,
+                    temperature=temperature,
+                    top_k=top_k,
+                    top_p=top_p,
+                    repetition_penalty=repetition_penalty,
+                    eos_token_id=im_end,
+                    attention_mask=mask,
+                )
 
-        for row_i, (t_idx, _) in enumerate(chunk):
-            gen = out[row_i, max_len:].tolist()
-            if im_end in gen:
-                gen = gen[: gen.index(im_end)]
-            results[t_idx].append(tok.decode(gen).strip())
+            for row_i in range(len(chunk)):
+                gen = out[row_i, max_len:].tolist()
+                if im_end in gen:
+                    gen = gen[: gen.index(im_end)]
+                outs.append(tok.decode(gen).strip())
 
-        if log_prefix:
-            done_seqs = min(start + len(chunk), len(flat_prompts))
-            print(
-                f"    [{log_prefix} {done_seqs}/{len(flat_prompts)} seqs] ({time.perf_counter()-t0:.1f}s)",
-                flush=True,
-            )
+            if prefix:
+                done_seqs = min(start + len(chunk), len(items))
+                print(
+                    f"    [{prefix} {done_seqs}/{len(items)} seqs] ({time.perf_counter()-t0:.1f}s)",
+                    flush=True,
+                )
+        return outs
+
+    first_pass = _run_chunks(flat_prompts, max_new_tokens, log_prefix)
+    for (t_idx, _), txt in zip(flat_prompts, first_pass):
+        results[t_idx].append(txt)
+
+    if execute_calc_tool:
+        # Intercept first <calc>expr</calc>, compute exact result in Python, and continue batched
+        continuations: List[Tuple[Tuple[int, int, str], List[int]]] = []
+        for t_idx, resps in enumerate(results):
+            for s_idx, txt in enumerate(resps):
+                m = re.search(r"<calc>(.*?)</calc>", txt, flags=re.DOTALL)
+                if not m:
+                    continue
+                val = safe_calc(m.group(1))
+                if val is None:
+                    continue
+                prefix_with_tool = txt[: m.end()] + f" = {_format_num(val)}"
+                full_p = prompt_texts[t_idx] + prefix_with_tool
+                c_ids = tok.encode(full_p).ids[-(model.config.max_seq_len - 80) :]
+                continuations.append(((t_idx, s_idx, prefix_with_tool), c_ids))
+
+        if continuations:
+            tails = _run_chunks(continuations, 80, f"{log_prefix}+calc" if log_prefix else "")
+            for ((t_idx, s_idx, prefix_with_tool), _), tail in zip(continuations, tails):
+                results[t_idx][s_idx] = (prefix_with_tool + tail).strip()
 
     return results
 
@@ -511,10 +552,13 @@ def eval_cinlm_suite(
     device: torch.device,
     *,
     gen_batch_size: int = 64,
+    execute_calc_tool: bool = False,
 ) -> Dict[str, Any]:
     model.eval()
     by_cat: Dict[str, List[int]] = {}
     loops = 0
+    calc_expr_hits = 0
+    calc_total = 0
     all_resps = generate_for_tasks_batched(
         model,
         tok,
@@ -524,18 +568,29 @@ def eval_cinlm_suite(
         gen_batch_size=gen_batch_size,
         temperature=0.0,
         repetition_penalty=1.15,
+        execute_calc_tool=execute_calc_tool,
         log_prefix="eval",
     )
     for t, resps in zip(tasks, all_resps):
-        ok, _, reason = verify_response(t, resps[0])
+        resp = resps[0]
+        ok, _, reason = verify_response(t, resp)
         by_cat.setdefault(t.category, []).append(1 if ok else 0)
         if reason == "repetition_loop":
             loops += 1
+        if t.category == "calc_agent":
+            calc_total += 1
+            target = float(t.meta["expected_number"])
+            for expr in re.findall(r"<calc>(.*?)</calc>", resp, flags=re.DOTALL):
+                val = safe_calc(expr)
+                if val is not None and abs(val - target) < 1e-3:
+                    calc_expr_hits += 1
+                    break
     cat_acc = {k: round(sum(v) / max(1, len(v)), 4) for k, v in by_cat.items()}
     total_ok = sum(sum(v) for v in by_cat.values())
     return {
         "overall_pass1": round(total_ok / max(1, len(tasks)), 4),
         "by_category": cat_acc,
+        "calc_symbolic_expr_acc": round(calc_expr_hits / max(1, calc_total), 4),
         "repetition_rate": round(loops / max(1, len(tasks)), 4),
         "n_tasks": len(tasks),
     }
@@ -628,6 +683,7 @@ def main() -> None:
     parser.add_argument("--eval-per-cat", type=int, default=10, help="Held-out eval tasks per category (40 total)")
     parser.add_argument("--samples-per-task", type=int, default=4, help="On-policy rollouts K per training task")
     parser.add_argument("--gen-batch-size", type=int, default=64, help="Parallel sequences per generate() batch")
+    parser.add_argument("--execute-calc-tool", action="store_true", help="Execute <calc>...</calc> via Python AST REPL during generation")
     parser.add_argument("--simpo-epochs", type=int, default=2, help="SimPO epochs over harvested pairs per round")
     parser.add_argument("--lr", type=float, default=6e-6)
     parser.add_argument("--seed", type=int, default=2026)
@@ -657,9 +713,13 @@ def main() -> None:
         print(f"  {hf_id}: Pass@1={hf_res['overall_pass1']*100:.1f}% | {hf_res['by_category']} | rep={hf_res['repetition_rate']*100:.1f}%", flush=True)
 
     print(f"[RSI Bench] Evaluating Round 0 (initial checkpoint) on {len(eval_tasks)} held-out PT-BR tasks ...", flush=True)
-    r0 = eval_cinlm_suite(model, tok, eval_tasks, device, gen_batch_size=args.gen_batch_size)
+    r0 = eval_cinlm_suite(model, tok, eval_tasks, device, gen_batch_size=args.gen_batch_size, execute_calc_tool=args.execute_calc_tool)
     history["rounds"].append({"round": 0, "eval": r0})
-    print(f"  Round 0: Pass@1={r0['overall_pass1']*100:.1f}% | {r0['by_category']} | rep={r0['repetition_rate']*100:.1f}%", flush=True)
+    print(
+        f"  Round 0: Pass@1={r0['overall_pass1']*100:.1f}% | {r0['by_category']} | "
+        f"calc_expr={r0['calc_symbolic_expr_acc']*100:.0f}% | rep={r0['repetition_rate']*100:.1f}%",
+        flush=True,
+    )
 
     if args.eval_only:
         (out_dir / "rsi_report.json").write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -685,6 +745,7 @@ def main() -> None:
             temperature=0.8,
             top_p=0.9,
             repetition_penalty=1.12,
+            execute_calc_tool=args.execute_calc_tool,
             log_prefix=f"harvest R{rd}",
         )
         for task, resps in zip(train_tasks, all_task_resps):
@@ -753,7 +814,7 @@ def main() -> None:
                     model.update_moe_router_biases()
                     optimizer.zero_grad(set_to_none=True)
 
-        ev = eval_cinlm_suite(model, tok, eval_tasks, device, gen_batch_size=args.gen_batch_size)
+        ev = eval_cinlm_suite(model, tok, eval_tasks, device, gen_batch_size=args.gen_batch_size, execute_calc_tool=args.execute_calc_tool)
         round_rec = {
             "round": rd,
             "self_discovered_pairs": self_discovered,
@@ -765,7 +826,7 @@ def main() -> None:
         history["rounds"].append(round_rec)
         print(
             f"  Round {rd} Eval: Pass@1={ev['overall_pass1']*100:.1f}% | {ev['by_category']} | "
-            f"rep={ev['repetition_rate']*100:.1f}% | margin={round_rec['mean_margin']:.3f}",
+            f"calc_expr={ev['calc_symbolic_expr_acc']*100:.0f}% | rep={ev['repetition_rate']*100:.1f}% | margin={round_rec['mean_margin']:.3f}",
             flush=True,
         )
 
