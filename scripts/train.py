@@ -248,8 +248,11 @@ def main() -> None:
         wall_offset_sec = float(init_ckpt.get("wall_time_sec", 0.0))
         print(f"[CinLM] Resumed from {resume_path} at step {start_step} ({tokens_seen:,} total tokens)")
     elif args.init_from and init_ckpt is not None:
+        src_sd = init_ckpt["model"]
+        if cfg.mtp_num_heads == 0:
+            src_sd = {k: v for k, v in src_sd.items() if not k.startswith("mtp_")}
         has_extensions = cfg.loop_core_steps > 1 or cfg.mtp_num_heads > 0
-        load_res = model.load_state_dict(init_ckpt["model"], strict=not has_extensions)
+        load_res = model.load_state_dict(src_sd, strict=not has_extensions)
         assert not load_res.unexpected_keys, f"Unexpected keys when loading --init-from: {load_res.unexpected_keys}"
         allowed_prefixes = ("loop_", "mtp_")
         bad_missing = [k for k in load_res.missing_keys if not k.startswith(allowed_prefixes)]
