@@ -101,7 +101,7 @@ def load_val_texts(val_path: str | Path) -> List[str]:
 
 
 def _load_cinlm(ckpt_path: str, device: torch.device) -> Tuple[CinLM, Dict[str, Any]]:
-    ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+    ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
     cfg_dict = dict(ckpt["config"])
     for k in ("engram_layers", "engram_ngram_orders", "engram_table_sizes"):
         if k in cfg_dict and isinstance(cfg_dict[k], list):
@@ -116,7 +116,63 @@ def _load_cinlm(ckpt_path: str, device: torch.device) -> Tuple[CinLM, Dict[str, 
         "active_params": cfg.estimate_parameters()["active_per_token"],
         "loop_core_steps": cfg.loop_core_steps,
     }
+    del ckpt
+    if device.type == "cuda":
+        torch.cuda.empty_cache()
     return model, meta
+
+
+@torch.no_grad()
+def score_token_ids_sliding_window(
+    ids: List[int],
+    logits_fn,
+    device: torch.device,
+    *,
+    max_len: int = 2048,
+    stride: int = 1024,
+) -> Tuple[float, int]:
+    """Score ALL tokens `ids[1:]` of an arbitrarily long document with zero truncation.
+
+    Uses overlapping sliding windows of width `max_len` advancing by `stride`, scoring each
+    target token `ids[t]` (`1 <= t < len(ids)`) EXACTLY ONCE with at least `max_len - stride`
+    tokens of preceding context (for all `t >= max_len`).
+    """
+    n = len(ids)
+    if n < 2:
+        return 0.0, 0
+    assert 1 <= stride <= max_len - 1, f"stride ({stride}) must be in [1, max_len - 1]"
+
+    total_nll = 0.0
+    total_tokens = 0
+    start = 0
+    prev_end = 1  # Next target index to score (index 0 is conditioning prefix)
+
+    while prev_end < n:
+        end = min(start + max_len, n)
+        win = torch.tensor([ids[start:end]], dtype=torch.long, device=device)
+        logits = logits_fn(win)  # (1, W, V)
+        shift_logits = logits[:, :-1, :].float()
+        shift_targets = win[:, 1:]
+
+        # Local offset corresponding to target index `prev_end`
+        k_start = prev_end - (start + 1)
+        sel_logits = shift_logits[:, k_start:, :]
+        sel_targets = shift_targets[:, k_start:]
+
+        nll = F.cross_entropy(
+            sel_logits.reshape(-1, sel_logits.size(-1)),
+            sel_targets.reshape(-1),
+            reduction="sum",
+        )
+        total_nll += float(nll.item())
+        total_tokens += int(sel_targets.numel())
+
+        prev_end = end
+        if end == n:
+            break
+        start = end - (max_len - stride)
+
+    return total_nll, total_tokens
 
 
 @torch.no_grad()
@@ -126,46 +182,49 @@ def eval_cinlm_bpb(
     texts: List[str],
     device: torch.device,
     num_loops: int | None = None,
+    max_len: int = 2048,
+    stride: int = 1024,
 ) -> Dict[str, Any]:
     use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
+    eff_max_len = min(max_len, model.config.max_seq_len)
+    eff_stride = min(stride, max(1, eff_max_len // 2))
     total_nll = 0.0
     total_tokens = 0
-    total_bytes = 0
-    max_len = model.config.max_seq_len
+    total_raw_bytes = 0
+    total_pred_bytes = 0
+
+    def _logits_fn(x: torch.Tensor) -> torch.Tensor:
+        with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
+            return model(x, num_loops=num_loops)["logits"]
 
     t0 = time.perf_counter()
     for text in texts:
         ids = tok.encode(text).ids
         if len(ids) < 2:
             continue
-        if len(ids) > max_len:
-            ids = ids[:max_len]
-            text_eval = tok.decode(ids)
-        else:
-            text_eval = text
+        raw_b = len(text.encode("utf-8"))
+        first_tok_b = min(raw_b - 1, len(tok.decode([ids[0]]).encode("utf-8")))
+        pred_b = max(1, raw_b - first_tok_b)
 
-        x = torch.tensor([ids], dtype=torch.long, device=device)
-        with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
-            logits = model(x, num_loops=num_loops)["logits"]
-        shift_logits = logits[:, :-1, :].float()
-        shift_targets = x[:, 1:]
-        nll = F.cross_entropy(
-            shift_logits.reshape(-1, shift_logits.size(-1)),
-            shift_targets.reshape(-1),
-            reduction="sum",
+        nll, n_toks = score_token_ids_sliding_window(
+            ids, _logits_fn, device, max_len=eff_max_len, stride=eff_stride
         )
-        total_nll += float(nll.item())
-        total_tokens += int(shift_targets.numel())
-        total_bytes += len(text_eval.encode("utf-8"))
+        total_nll += nll
+        total_tokens += n_toks
+        total_raw_bytes += raw_b
+        total_pred_bytes += pred_b
 
     dt = time.perf_counter() - t0
-    bpb = total_nll / (max(1, total_bytes) * math.log(2.0))
+    bpb = total_nll / (max(1, total_pred_bytes) * math.log(2.0))
     mean_ce = total_nll / max(1, total_tokens)
     return {
         "n_docs": len(texts),
+        "eval_max_len": eff_max_len,
+        "eval_stride": eff_stride,
         "total_tokens": total_tokens,
-        "total_utf8_bytes": total_bytes,
-        "bytes_per_token": round(total_bytes / max(1, total_tokens), 4),
+        "raw_utf8_bytes": total_raw_bytes,
+        "total_utf8_bytes": total_pred_bytes,
+        "bytes_per_token": round(total_pred_bytes / max(1, total_tokens), 4),
         "mean_ce_nats": round(mean_ce, 5),
         "token_perplexity": round(math.exp(min(mean_ce, 20.0)), 4),
         "bits_per_byte": round(bpb, 5),
@@ -179,50 +238,53 @@ def eval_hf_model_bpb(
     texts: List[str],
     device: torch.device,
     max_len: int = 2048,
+    stride: int = 1024,
 ) -> Dict[str, Any]:
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
     dtype = torch.bfloat16 if use_bf16 else torch.float32
     tok = AutoTokenizer.from_pretrained(model_id)
-    model = AutoModelForCausalLM.from_pretrained(model_id, torch_dtype=dtype).to(device).eval()
+    model = AutoModelForCausalLM.from_pretrained(model_id, dtype=dtype).to(device).eval()
+
+    model_limit = getattr(model.config, "max_position_embeddings", max_len) or max_len
+    eff_max_len = min(max_len, int(model_limit))
+    eff_stride = min(stride, max(1, eff_max_len // 2))
 
     total_params = sum(p.numel() for p in model.parameters())
     total_nll = 0.0
     total_tokens = 0
-    total_bytes = 0
+    total_raw_bytes = 0
+    total_pred_bytes = 0
+
+    def _logits_fn(x: torch.Tensor) -> torch.Tensor:
+        with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
+            return model(input_ids=x).logits
 
     t0 = time.perf_counter()
     for text in texts:
-        ids = tok.encode(text, add_special_tokens=True)
+        # Strict tokenizer parity: no extra BOS/EOS injection; predict ids[1:] over 100% of the doc
+        ids = tok.encode(text, add_special_tokens=False)
         if len(ids) < 2:
             continue
-        if len(ids) > max_len:
-            ids = ids[:max_len]
-            text_eval = tok.decode(ids, skip_special_tokens=True)
-        else:
-            text_eval = text
+        raw_b = len(text.encode("utf-8"))
+        first_tok_b = min(raw_b - 1, len(tok.decode([ids[0]], skip_special_tokens=True).encode("utf-8")))
+        pred_b = max(1, raw_b - first_tok_b)
 
-        x = torch.tensor([ids], dtype=torch.long, device=device)
-        with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
-            logits = model(input_ids=x).logits
-        shift_logits = logits[:, :-1, :].float()
-        shift_targets = x[:, 1:]
-        nll = F.cross_entropy(
-            shift_logits.reshape(-1, shift_logits.size(-1)),
-            shift_targets.reshape(-1),
-            reduction="sum",
+        nll, n_toks = score_token_ids_sliding_window(
+            ids, _logits_fn, device, max_len=eff_max_len, stride=eff_stride
         )
-        total_nll += float(nll.item())
-        total_tokens += int(shift_targets.numel())
-        total_bytes += len(text_eval.encode("utf-8"))
+        total_nll += nll
+        total_tokens += n_toks
+        total_raw_bytes += raw_b
+        total_pred_bytes += pred_b
 
     dt = time.perf_counter() - t0
     del model
     if device.type == "cuda":
         torch.cuda.empty_cache()
 
-    bpb = total_nll / (max(1, total_bytes) * math.log(2.0))
+    bpb = total_nll / (max(1, total_pred_bytes) * math.log(2.0))
     mean_ce = total_nll / max(1, total_tokens)
     return {
         "model": model_id,
@@ -230,9 +292,12 @@ def eval_hf_model_bpb(
         "total_params": total_params,
         "active_params": total_params,
         "n_docs": len(texts),
+        "eval_max_len": eff_max_len,
+        "eval_stride": eff_stride,
         "total_tokens": total_tokens,
-        "total_utf8_bytes": total_bytes,
-        "bytes_per_token": round(total_bytes / max(1, total_tokens), 4),
+        "raw_utf8_bytes": total_raw_bytes,
+        "total_utf8_bytes": total_pred_bytes,
+        "bytes_per_token": round(total_pred_bytes / max(1, total_tokens), 4),
         "mean_ce_nats": round(mean_ce, 5),
         "token_perplexity": round(math.exp(min(mean_ce, 20.0)), 4),
         "bits_per_byte": round(bpb, 5),
@@ -266,6 +331,8 @@ def main() -> None:
         default=[],
         help="Hugging Face CausalLM model id to compare on identical bytes (repeatable)",
     )
+    parser.add_argument("--max-len", type=int, default=2048, help="Sliding-window context length for ALL models")
+    parser.add_argument("--stride", type=int, default=1024, help="Sliding-window stride (overlap = max_len - stride)")
     parser.add_argument("--out", default=None, help="Optional JSON output path for leaderboard")
     args = parser.parse_args()
 
@@ -307,7 +374,9 @@ def main() -> None:
             for d in depths:
                 if d > model.config.loop_max_steps:
                     continue
-                res = eval_cinlm_bpb(model, tok, texts, device, num_loops=d)
+                res = eval_cinlm_bpb(
+                    model, tok, texts, device, num_loops=d, max_len=args.max_len, stride=args.stride
+                )
                 entry = {
                     "model": f"{label} (R={d})" if len(depths) > 1 or d > 1 else label,
                     "kind": "cinlm",
@@ -321,18 +390,23 @@ def main() -> None:
                 torch.cuda.empty_cache()
 
     for hf_id in args.hf_model:
-        print(f"[BPB Bench] Evaluating HF baseline: {hf_id} ...")
-        rows.append(eval_hf_model_bpb(hf_id, texts, device))
+        print(f"[BPB Bench] Evaluating HF baseline: {hf_id} ...", flush=True)
+        rows.append(eval_hf_model_bpb(hf_id, texts, device, max_len=args.max_len, stride=args.stride))
 
     rows.sort(key=lambda r: r["bits_per_byte"])
-    print("\n| Model | Active Params | Bytes/Tok | Token PPL | **BPB (↓)** | Eval (s) |")
-    print("|---|---:|---:|---:|---:|---:|")
+    print(f"\n[BPB Bench] Window={args.max_len}, Stride={args.stride}, Corpus Raw Bytes={total_bytes_raw:,}")
+    print("\n| Model | Active Params | Eval Bytes (Pred/Raw) | Bytes/Tok | Token PPL | **BPB (↓)** | Eval (s) |")
+    print("|---|---:|---:|---:|---:|---:|---:|")
     for r in rows:
         act_m = r["active_params"] / 1e6
+        pred_b = r["total_utf8_bytes"]
+        raw_b = r.get("raw_utf8_bytes", pred_b)
         print(
-            f"| {r['model']} | {act_m:.1f}M | {r['bytes_per_token']:.2f} | "
+            f"| {r['model']} | {act_m:.1f}M | {pred_b:,} / {raw_b:,} | {r['bytes_per_token']:.2f} | "
             f"{r['token_perplexity']:.2f} | **{r['bits_per_byte']:.4f}** | {r['eval_sec']:.1f} |"
         )
+        if raw_b != total_bytes_raw:
+            print(f"  [WARNING] {r['model']} raw_utf8_bytes ({raw_b:,}) != corpus ({total_bytes_raw:,})!")
 
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)

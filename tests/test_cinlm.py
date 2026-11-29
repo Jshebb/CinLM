@@ -547,3 +547,31 @@ def test_rsi_verifiers_and_platos_key_procrustes() -> None:
         g_batch = model.generate(p_batched, max_new_tokens=4, temperature=0.0, attention_mask=mask_batched)[:, 8:]
     assert torch.equal(g_short[0], g_batch[0]), f"Left-padded row 0 mismatch: {g_short[0]} vs {g_batch[0]}"
     assert torch.equal(g_long[0], g_batch[1]), f"Unpadded row 1 mismatch: {g_long[0]} vs {g_batch[1]}"
+
+    # Verify sliding-window BPB scores 100% of long docs (exact N-1 tokens, zero truncation/double-count)
+    bpb_spec = importlib.util.spec_from_file_location("benchmark_bpb", root / "scripts" / "benchmark_bpb.py")
+    assert bpb_spec is not None and bpb_spec.loader is not None
+    bpb = importlib.util.module_from_spec(bpb_spec)
+    sys.modules["benchmark_bpb"] = bpb
+    bpb_spec.loader.exec_module(bpb)
+
+    long_ids = torch.randint(1, cfg.vocab_size, (45,)).tolist()
+    short_ids = long_ids[:16]
+    with torch.no_grad():
+        logits_fn = lambda inp: model(inp)["logits"]
+        nll_sw_short, n_tok_short = bpb.score_token_ids_sliding_window(
+            short_ids, logits_fn, torch.device("cpu"), max_len=16, stride=8
+        )
+        x_s = torch.tensor([short_ids], dtype=torch.long)
+        ref_logits = model(x_s)["logits"][:, :-1, :].float()
+        ref_nll = torch.nn.functional.cross_entropy(
+            ref_logits.reshape(-1, ref_logits.size(-1)), x_s[:, 1:].reshape(-1), reduction="sum"
+        ).item()
+        assert n_tok_short == len(short_ids) - 1
+        assert abs(nll_sw_short - ref_nll) < 1e-4
+
+        nll_sw_long, n_tok_long = bpb.score_token_ids_sliding_window(
+            long_ids, logits_fn, torch.device("cpu"), max_len=16, stride=8
+        )
+        assert n_tok_long == len(long_ids) - 1, f"Expected {len(long_ids)-1} scored tokens, got {n_tok_long}"
+        assert nll_sw_long > nll_sw_short > 0.0
