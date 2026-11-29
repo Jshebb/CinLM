@@ -495,6 +495,7 @@ class CinLM(nn.Module):
         logits = out["logits"][:, -1, :]
         generated = [input_ids]
         seen_ids = input_ids.clone()
+        finished = torch.zeros(input_ids.size(0), dtype=torch.bool, device=input_ids.device)
 
         for _ in range(max_new_tokens):
             step_logits = logits
@@ -527,8 +528,10 @@ class CinLM(nn.Module):
 
             generated.append(next_tok)
             seen_ids = torch.cat([seen_ids, next_tok], dim=1)
-            if eos_token_id is not None and (next_tok == eos_token_id).all():
-                break
+            if eos_token_id is not None:
+                finished |= next_tok.squeeze(-1) == eos_token_id
+                if finished.all():
+                    break
             if cache.seq_len >= self.config.max_seq_len:
                 break
 

@@ -427,22 +427,23 @@ def _load_cinlm(ckpt_path: str, device: torch.device) -> Tuple[CinLM, Dict[str, 
 
 
 @torch.no_grad()
-def sample_cinlm(
+def sample_cinlm_batch(
     model: CinLM,
     tok: Any,
     task: VerifiableTask,
     device: torch.device,
     *,
-    max_new_tokens: int = 180,
+    num_samples: int = 1,
+    max_new_tokens: int = 160,
     temperature: float = 0.0,
     top_k: int = 40,
     top_p: float = 0.9,
     repetition_penalty: float = 1.15,
-) -> str:
+) -> List[str]:
     im_end = tok.token_to_id("<|im_end|>")
     prompt = format_chat_example([{"role": "user", "content": task.prompt}], mode=task.mode) + "<|im_start|><|assistant|>\n"
     ids = tok.encode(prompt).ids[-(model.config.max_seq_len - max_new_tokens) :]
-    x = torch.tensor([ids], dtype=torch.long, device=device)
+    x = torch.tensor([ids], dtype=torch.long, device=device).expand(num_samples, -1).contiguous()
     use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
     with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
         out = model.generate(
@@ -454,22 +455,56 @@ def sample_cinlm(
             repetition_penalty=repetition_penalty,
             eos_token_id=im_end,
         )
-    gen = out[0, len(ids) :].tolist()
-    if im_end in gen:
-        gen = gen[: gen.index(im_end)]
-    return tok.decode(gen).strip()
+    resps: List[str] = []
+    for b in range(num_samples):
+        gen = out[b, len(ids) :].tolist()
+        if im_end in gen:
+            gen = gen[: gen.index(im_end)]
+        resps.append(tok.decode(gen).strip())
+    return resps
+
+
+@torch.no_grad()
+def sample_cinlm(
+    model: CinLM,
+    tok: Any,
+    task: VerifiableTask,
+    device: torch.device,
+    *,
+    max_new_tokens: int = 160,
+    temperature: float = 0.0,
+    top_k: int = 40,
+    top_p: float = 0.9,
+    repetition_penalty: float = 1.15,
+) -> str:
+    return sample_cinlm_batch(
+        model,
+        tok,
+        task,
+        device,
+        num_samples=1,
+        max_new_tokens=max_new_tokens,
+        temperature=temperature,
+        top_k=top_k,
+        top_p=top_p,
+        repetition_penalty=repetition_penalty,
+    )[0]
 
 
 def eval_cinlm_suite(model: CinLM, tok: Any, tasks: List[VerifiableTask], device: torch.device) -> Dict[str, Any]:
     model.eval()
     by_cat: Dict[str, List[int]] = {}
     loops = 0
-    for t in tasks:
+    t0 = time.perf_counter()
+    for i, t in enumerate(tasks, 1):
         resp = sample_cinlm(model, tok, t, device, temperature=0.0, repetition_penalty=1.15)
         ok, _, reason = verify_response(t, resp)
         by_cat.setdefault(t.category, []).append(1 if ok else 0)
         if reason == "repetition_loop":
             loops += 1
+        if i % 10 == 0 or i == len(tasks):
+            done_ok = sum(sum(v) for v in by_cat.values())
+            print(f"    [eval {i}/{len(tasks)}] pass@1={done_ok}/{i} ({time.perf_counter()-t0:.1f}s)", flush=True)
     cat_acc = {k: round(sum(v) / max(1, len(v)), 4) for k, v in by_cat.items()}
     total_ok = sum(sum(v) for v in by_cat.values())
     return {
@@ -613,10 +648,19 @@ def main() -> None:
         guided = 0
 
         model.eval()
-        for task in train_tasks:
+        for t_idx, task in enumerate(train_tasks, 1):
+            resps = sample_cinlm_batch(
+                model,
+                tok,
+                task,
+                device,
+                num_samples=args.samples_per_task,
+                temperature=0.8,
+                top_p=0.9,
+                repetition_penalty=1.12,
+            )
             scored: List[Tuple[bool, float, str]] = []
-            for _ in range(args.samples_per_task):
-                resp = sample_cinlm(model, tok, task, device, temperature=0.8, top_p=0.9, repetition_penalty=1.12)
+            for resp in resps:
                 ok, sc, _ = verify_response(task, resp)
                 scored.append((ok, sc, resp))
             winners = [s for s in scored if s[0]]
@@ -631,6 +675,12 @@ def main() -> None:
                 worst_l = min(losers, key=lambda x: x[1])[2]
                 pairs.append((task, task.gold_answer, worst_l, "guided"))
                 guided += 1
+            if t_idx % 16 == 0 or t_idx == len(train_tasks):
+                print(
+                    f"    [harvest {t_idx}/{len(train_tasks)}] pairs={len(pairs)} "
+                    f"(self={self_discovered}, guided={guided}) ({time.perf_counter()-t_start:.1f}s)",
+                    flush=True,
+                )
 
         print(
             f"[RSI Round {rd}] Harvested {len(pairs)} on-policy pairs "
