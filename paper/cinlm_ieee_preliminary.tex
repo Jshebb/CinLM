@@ -1,278 +1,492 @@
+% =====================================================================
+%  CinLM -- Relatorio Tecnico Preliminar (PT-BR, abstract em ingles)
+%  Formato: IEEEtran (conference). Compila com pdfLaTeX no Overleaf.
+%  Figuras vetoriais geradas por: python paper/generate_figures.py
+% =====================================================================
 \documentclass[conference]{IEEEtran}
-\IEEEoverridecommandlockouts
 
-\usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english,brazil]{babel}   % idioma principal: PT-BR (o ultimo da lista)
+\usepackage{icomma}                  % virgula decimal correta em modo matematico
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{booktabs}
-\usepackage{hyperref}
+\usepackage{graphicx}
+\usepackage{adjustbox}
+\usepackage{xcolor}
 \usepackage{microtype}
+\usepackage{hyperref}                % carregar por ultimo
+\hypersetup{colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue}
 
-\hypersetup{
-    colorlinks=true,
-    linkcolor=black,
-    citecolor=black,
-    urlcolor=blue
-}
+% ---------- Paleta das figuras ----------
+\definecolor{cinBlue}{HTML}{2F5D9E}
+\definecolor{cinOrange}{HTML}{D9822B}
+\definecolor{cinGreen}{HTML}{3C8D5A}
+\definecolor{cinGray}{HTML}{8A8F98}
 
-\title{CinLM: A Sparse Hybrid Portuguese Small Language Model with Conditional N-Gram Memory and Native Mechanistic Observability (Preliminary Technical Report)}
-
-\author{
-\IEEEauthorblockN{Jo\~{a}o Ebbers}
-\IEEEauthorblockA{Independent Researcher\\
-Email: \texttt{joaohsebbers@gmail.com}\\
-Repository: \url{https://github.com/Jshebb/CinLM} (Reference Revision: \texttt{56feabf})}
-}
+% ---------- Atalhos ----------
+\newcommand{\mdl}[1]{\texttt{#1}}
 
 \begin{document}
+
+\title{CinLM: Um Modelo de Linguagem Esparso para o Português com Memória Condicional e Interpretabilidade Mecanística\\
+{\large (Relatório Técnico Preliminar)}}
+
+\author{\IEEEauthorblockN{Jo\~{a}o Ebbers}
+\IEEEauthorblockA{Pesquisador independente\\
+Recife, PE, Brasil\\
+\texttt{joaohsebbers@gmail.com}}}
+
 \maketitle
 
+% ---------------------------------------------------------------------
+% ABSTRACT (ingles)
+% ---------------------------------------------------------------------
+\begin{otherlanguage}{english}
 \begin{abstract}
-We present \textbf{CinLM}, an open-source autoregressive small language model (SLM) family trained from scratch for Brazilian Portuguese (PT-BR) to study parameter efficiency, verifiable post-training, and direct mechanistic intervention. The architecture integrates 3:1 hybrid causal attention (Sliding Window Attention with window size 256 interleaved with Global Grouped-Query Attention), Engram-inspired conditional $n$-gram hash memory with scalar context gating, and fine-grained sparse $\mathrm{ReLU}^2$ Mixture-of-Experts (MoE) layers with auxiliary-loss-free load balancing. We trained two base configurations from scratch: \texttt{CinLM-260M-A100M} (260.45M total / 101.04M active parameters; 1.23B tokens) and \texttt{CinLM-1B-A200M} (1,008.26M base / 203.98M active parameters; 2.00B tokens using Muon with auxiliary AdamW and Multi-Token Prediction). On a zero-truncation sliding-window evaluation over 203,950 UTF-8 bytes of Portuguese Wikipedia (window 2,048, stride 1,024), \texttt{CinLM-1B-Base} achieves \textbf{0.8380 bits per byte (BPB)}, improving by 13.2\% over \texttt{CinLM-260M-Base} (0.9650) and outperforming multilingual baselines \texttt{Qwen3-0.6B-Base} (0.8961), \texttt{Qwen2.5-0.5B} (0.9258), and \texttt{SmolLM2-360M} (1.2116), while trailing Portuguese-specialized \texttt{Tucano-160m} (0.8113; 169B tokens) by 3.3\% and \texttt{Tucano-1b1} (0.6722; 250B tokens) by 24.7\%. Mechanistic audits on \texttt{CinLM-1B-Base} reveal 73.6\% exact-zero $\mathrm{ReLU}^2$ sparsity, 75--100\% counterfactual associative recall across distances up to 1,280 tokens ($5\times$ the local SWA window), and causal sensitivity to both Engram zeroing ($-25.8\%$ relative probability drop) and global attention zeroing ($-31.4\%$). Following hybrid-thinking supervised fine-tuning (131M tokens) and verifiable neuro-symbolic SimPO post-training with replay anchors, \texttt{CinLM-1B} rises from 7.5\% to 65.0\% Pass@1 (72.5\% peak without replay) with 0.0\% repetition on a 40-task held-out PT-BR suite (vs.\ 47.5\% for \texttt{Qwen2.5-0.5B-Instruct}), at a measured Wikipedia BPB cost of $+2.38\%$ over SFT ($0.8819 \rightarrow 0.9029$). Finally, linear PCA-Procrustes transplantation from \texttt{Qwen2.5-1.5B} L12 to \texttt{CinLM-1B} L5 raises held-out factual accuracy from 33.3\% to 43.3\% (vs.\ 3.3\% random-orthogonal and 10.0\% shuffled controls), and closed-form pseudoinverse writing into Layer~7 Engram tables lifts standalone accuracy to 36.7\% without backpropagation. We report all measured failure modes, including $4.7\times$ slower reference evaluation latency relative to dense \texttt{Tucano-1b1}, post-training BPB regression, and category forgetting without replay.
+Small language models for Portuguese are usually either dense models trained on hundreds of billions of tokens or multilingual models trained on trillions. We present \textbf{CinLM}, an open-source family of Brazilian Portuguese small language models trained from scratch on a single A100 GPU and designed to be inspected and edited, not only used. CinLM combines (i) sliding-window attention interleaved 3:1 with global grouped-query attention, (ii) an Engram-style hashed $n$-gram memory with a context gate, and (iii) a sparse $\mathrm{ReLU}^2$ mixture-of-experts. Our main model, \mdl{CinLM-1B-A200M} (1.01B total and 204M active parameters per token), was trained on only 2.0B tokens. On a zero-truncation evaluation over six Portuguese Wikipedia articles, it reaches 0.838 bits per byte, better than \mdl{Qwen3-0.6B-Base} (0.896) and \mdl{Qwen2.5-0.5B} (0.926), but behind the Portuguese-specialized \mdl{Tucano-160m} (0.811) and \mdl{Tucano-1b1} (0.672), which saw 85--125$\times$ more tokens. After supervised fine-tuning and a rule-verified preference-optimization loop (SimPO with replay anchors and a calculator tool), Pass@1 on 40 held-out, in-family Portuguese tasks rises from 7.5\% to 65.0\%, at a cost of +2.4\% bits per byte relative to the fine-tuned model. Mechanistic probes show 73.6\% exact-zero activations, associative recall at distances up to 1,280 tokens ($n=4$ counterfactual pairs per distance), and, for a single factual prompt, probability drops of 26\% and 31\% when Engram memory or global attention is ablated. A linear PCA--Procrustes map from \mdl{Qwen2.5-1.5B} raises factual accuracy from 10/30 to 13/30, with the observed gains attributable to shorter answers rather than demonstrated acquisition of new knowledge. All evaluations are small and preliminary; we report failure modes explicitly, including 4.7$\times$ longer corpus-scoring time than a dense baseline.
 \end{abstract}
 
 \begin{IEEEkeywords}
-Small language models, Brazilian Portuguese, Mixture of Experts, conditional memory, bits per byte, mechanistic interpretability, representation transplantation.
+Small language models, Brazilian Portuguese, mixture of experts, conditional memory, bits per byte, mechanistic interpretability, representation transplantation.
 \end{IEEEkeywords}
+\end{otherlanguage}
 
-\section{Introduction}
-Small language models (SLMs) with 100M--1B active parameters face a severe tension between representational capacity, pretraining compute budget, and post-hoc inspectability. While dense models pretrained on hundreds of billions to tens of trillions of tokens dominate general-purpose benchmarks~\cite{tucano2025,qwen32025,qwen252024}, their computational graphs entangle static lexical retrieval, local syntax, and long-range reasoning within shared dense feed-forward weights.
+% =====================================================================
+\section{Introdução}
+% =====================================================================
+Como construir um modelo de linguagem que não apenas produza respostas em português, mas também permita investigar de onde essas respostas vêm? Essa pergunta orienta o CinLM. Modelos de linguagem pequenos (\textit{small language models}, SLMs) enfrentam um compromisso entre capacidade, orçamento de treinamento e possibilidade de inspeção. Os melhores modelos abertos dessa faixa são densos e treinados com centenas de bilhões a dezenas de trilhões de \textit{tokens}~\cite{tucano2025,qwen32025,qwen252024}. Em redes densas, a recuperação de associações, a composição de frases e o processamento do contexto dependem de representações distribuídas. Identificar a contribuição de cada mecanismo é, portanto, um problema experimental.
 
-This preliminary report documents the design, training, and empirical findings of \textbf{CinLM}, a Portuguese-first SLM family built from scratch around three architectural separation principles:
+Este relatório descreve o \textbf{CinLM}, uma família de SLMs para o português brasileiro (PT-BR) treinada do zero. A ideia central é \emph{separar funções} em componentes distintos, para que cada um possa ser medido, desligado ou editado:
 \begin{enumerate}
-    \item \textbf{Local vs.\ Global Context Separation:} 3:1 interleaved Sliding Window Attention (SWA, $w=256$) and Global Grouped-Query Attention (GQA)~\cite{longformer2020}.
-    \item \textbf{Static Lookup vs.\ Dynamic Computation Separation:} Engram-inspired conditional $n$-gram memory tables~\cite{engram2026} paired with fine-grained sparse $\mathrm{ReLU}^2$ Mixture-of-Experts (MoE) layers~\cite{shazeer2017}.
-    \item \textbf{Native Mechanistic Observability:} A single additive residual stream exposing exact component deltas, Direct Logit Attribution (DLA), causal ablations, programmable router bias patches, and residual-stream overrides.
+  \item \textbf{Contexto local vs.\ global:} três camadas de atenção com janela deslizante (SWA, janela de 256 \textit{tokens}) para cada camada de atenção global com consultas agrupadas (GQA)~\cite{longformer2020,gqa2023,gemma2}.
+  \item \textbf{Consulta estática vs.\ cálculo dinâmico:} uma memória de $n$-gramas inspirada no Engram~\cite{engram2026}, que funciona como um dicionário de expressões frequentes, ao lado de camadas de mistura de especialistas (MoE)~\cite{shazeer2017,deepseekmoe2024}.
+  \item \textbf{Observabilidade nativa:} um único fluxo residual aditivo, no qual a contribuição exata de cada componente pode ser lida, atribuída à saída (\textit{direct logit attribution}, DLA~\cite{elhage2021}), zerada ou substituída.
 \end{enumerate}
 
-This document strictly reports completed implementations and measured experimental results as of November 2026 (repository revision \texttt{56feabf}). All unexecuted extensions and speculative hypotheses are excluded.
+\textbf{Contribuições.} (i) Um modelo de 1,01\,B de parâmetros totais e 204\,M ativos, treinado com 2,0\,B de \textit{tokens} em uma GPU, que obtém menor BPB que os modelos Qwen avaliados em seis artigos da Wikipédia em português, apesar do menor volume de pré-treino reportado; (ii) um protocolo de avaliação sem truncamento que elimina o viés de comparação entre tokenizadores diferentes; (iii) um laço de pós-treino verificado só por regras determinísticas, sem juiz baseado em LLM; (iv) auditorias mecanísticas e um experimento de transplante de representações entre arquiteturas diferentes.
 
-\section{Architecture}
-CinLM is a decoder-only Transformer with a custom 32,768-token byte-level BPE tokenizer trained for PT-BR, tied input/output embeddings ($\mathbf{W}_{\text{lm}} = \mathbf{W}_{\text{emb}}$), RMSNorm pre-normalization, RoPE ($\theta = 100{,}000$), and QK-RMSNorm. Each block $\ell \in \{0, \dots, L-1\}$ updates the residual stream $\mathbf{h}^{(\ell)} \in \mathbb{R}^{T \times d}$ additively:
-\begin{align}
-    \tilde{\mathbf{h}}^{(\ell)} &= \mathbf{h}^{(\ell)} + \mathbb{I}[\ell \in \mathcal{E}]\,\mathrm{Engram}^{(\ell)}(\mathbf{h}^{(\ell)}, \mathbf{x}), \\
-    \bar{\mathbf{h}}^{(\ell)} &= \tilde{\mathbf{h}}^{(\ell)} + \mathrm{Attn}^{(\ell)}(\mathrm{RMSNorm}(\tilde{\mathbf{h}}^{(\ell)})), \\
-    \mathbf{h}^{(\ell+1)} &= \bar{\mathbf{h}}^{(\ell)} + \mathrm{MoE}^{(\ell)}(\mathrm{RMSNorm}(\bar{\mathbf{h}}^{(\ell)})).
-\end{align}
-
-\subsection{Hybrid Causal Attention}
-Every fourth layer ($\ell \bmod 4 = 3$) computes full causal GQA over context length $T \le 2{,}048$; all remaining layers apply causal SWA with window $w = 256$. During batched generation with variable prompt lengths, boolean left-padding masks preserve relative RoPE invariance and yield exact bit-for-bit parity with unpadded single-sequence decoding (verified in automated unit tests).
-
-\subsection{Engram Conditional N-Gram Memory}
-At designated layers $\mathcal{E}$, strictly causal multiplicative hash functions map token bigrams and trigrams ($n \in \{2, 3\}$, 4 heads per order, 8 tables of head dimension $d_e = 64$, concatenated to $\mathbf{e}_t \in \mathbb{R}^{512}$) into fixed prime-sized embedding tables. A context-aware scalar gate $\alpha_t \in (0, 1)$ modulates retrieved values before a strictly causal depthwise convolution (kernel size 4, zero-initialized):
-\begin{align}
-    \alpha_t &= \sigma\!\left(\frac{\mathrm{RMSNorm}(\mathbf{h}_t)^\top \mathrm{RMSNorm}(\mathbf{W}_k \mathbf{e}_t)}{\sqrt{d}}\right), \\
-    \mathrm{Engram}(\mathbf{h}_t, \mathbf{x}_{\le t}) &= \alpha_t \mathbf{W}_v \mathbf{e}_t + \mathrm{SiLU}\!\left(\mathrm{Conv1d}(\mathrm{RMSNorm}(\alpha_t \mathbf{W}_v \mathbf{e}_t))\right).
-\end{align}
-
-\subsection{Sparse $\mathrm{ReLU}^2$ Mixture-of-Experts}
-Each FFN layer combines one always-active shared expert with $E$ routed experts using $\mathrm{ReLU}^2(z) = \max(0, z)^2$. Sigmoid router affinities $\mathbf{a}_t = \sigma(\mathbf{W}_r \mathbf{u}_t)$ are biased by a non-gradient load-balancing vector $\mathbf{b} \in \mathbb{R}^E$ for top-2 selection, while combination weights are renormalized from unbiased affinities. After each optimizer step, $\mathbf{b}$ is updated using an auxiliary-loss-free sign rule ($\Delta \mathbf{b} = \eta_b\,\mathrm{sign}(\bar{c} - \mathbf{c})$, re-centered to zero mean). Table~\ref{tab:arch} details both trained configurations.
+Relatamos apenas o que foi implementado e medido até novembro de 2026 (revisão \texttt{56feabf} do repositório). Resultados observados e hipóteses de interpretação são separados ao longo do texto. A Tabela~\ref{tab:glossario} resume os termos técnicos usados.
 
 \begin{table}[t]
 \centering
+\caption{Glossário mínimo}
+\label{tab:glossario}
 \footnotesize
-\caption{Trained CinLM Architectural Configurations}
-\label{tab:arch}
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}lcc@{}}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}p{0.27\columnwidth}p{0.66\columnwidth}@{}}
 \toprule
-\textbf{Component} & \textbf{CinLM-260M-A100M} & \textbf{CinLM-1B-A200M} \\
+\textbf{Termo} & \textbf{Significado} \\
 \midrule
-Total base parameters & 260.45M & 1,008.26M$^{\ast}$ \\
-Active parameters / token & 101.04M (38.8\%) & 203.98M (20.2\%) \\
-Model dim $d$ / Layers $L$ & 640 / 16 & 768 / 20 \\
-Attention heads (Q / KV) & 10 / 2 & 12 / 2 \\
-SWA ($w=256$) / Global layers & 12 / 4 & 15 / 5 \\
-Shared / Routed experts & 1 / 8 (top-2) & 1 / 16 (top-2) \\
-FFN dim (Shared / Routed) & 1,024 / 1,024 & 1,280 / 1,792 \\
-Engram layers $\mathcal{E}$ & \{1, 5\} & \{1, 7\} (33.58M params) \\
-Context length / Vocab & 2,048 / 32,768 & 2,048 / 32,768 \\
+\textit{Token} & Pedaço de texto (palavra ou parte dela) que o modelo lê e prevê. \\
+Parâmetros totais / ativos & Pesos armazenados / estimativa de pesos envolvidos no processamento de cada \textit{token}. \\
+BPB (bits por byte) & Custo médio, em bits, para prever cada byte de texto. Menor é melhor e é comparável entre tokenizadores. \\
+MoE & Camada com vários ``especialistas''; um roteador escolhe 2 deles para cada \textit{token}. \\
+SWA / atenção global & A SWA enxerga só os 256 \textit{tokens} anteriores; a global enxerga todo o contexto (até 2.048). \\
+Engram & Tabela consultada pelos 2--3 \textit{tokens} anteriores, como um dicionário de expressões. \\
+SFT & Ajuste supervisionado com exemplos de conversas. \\
+SimPO & Otimização de preferências: o modelo aprende a preferir a resposta certa à errada. \\
+Pass@1 & Porcentagem de tarefas resolvidas na primeira tentativa. \\
+Ablação & Desligar (zerar) um componente para medir seu efeito causal. \\
 \bottomrule
-\multicolumn{3}{@{}l}{\footnotesize $^{\ast}$1,009.44M during pretraining with 1 training-only MTP head (stripped at export).}
 \end{tabular}
+\end{adjustbox}
 \end{table}
 
-\section{Training and Post-Training Methodology}
-All runs were executed on a single NVIDIA A100-80GB GPU in BF16 mixed precision using sequence packing ($T=2{,}048$). Table~\ref{tab:runs} summarizes every completed checkpoint evaluated in this report.
+% =====================================================================
+\section{Arquitetura}
+% =====================================================================
+O CinLM é um Transformer \textit{decoder-only}~\cite{vaswani2017}. Ele usa um tokenizador BPE~\cite{sennrich2016} em nível de bytes, com 32.768 \textit{tokens}, treinado para PT-BR; embeddings de entrada e saída compartilhados ($\mathbf{W}_{\text{lm}}=\mathbf{W}_{\text{emb}}$)~\cite{press2017}; pré-normalização RMSNorm~\cite{rmsnorm2019}; RoPE com $\theta=100.000$~\cite{rope2021}; e normalização de consultas e chaves (QK-RMSNorm)~\cite{qknorm2020}. Cada bloco $\ell\in\{0,\dots,L-1\}$ \emph{soma} sua contribuição ao fluxo residual $\mathbf{h}^{(\ell)}\in\mathbb{R}^{T\times d}$ (Fig.~\ref{fig:arq}):
+\begin{align}
+  \tilde{\mathbf{h}}^{(\ell)} &= \mathbf{h}^{(\ell)} + \mathbb{I}[\ell\in\mathcal{E}]\,\mathrm{Engram}^{(\ell)}(\mathbf{h}^{(\ell)},\mathbf{x}),\\
+  \bar{\mathbf{h}}^{(\ell)} &= \tilde{\mathbf{h}}^{(\ell)} + \mathrm{Attn}^{(\ell)}\big(\mathrm{RMSNorm}(\tilde{\mathbf{h}}^{(\ell)})\big),\\
+  \mathbf{h}^{(\ell+1)} &= \bar{\mathbf{h}}^{(\ell)} + \mathrm{MoE}^{(\ell)}\big(\mathrm{RMSNorm}(\bar{\mathbf{h}}^{(\ell)})\big).
+\end{align}
+O fluxo residual funciona como um caderno compartilhado: cada módulo lê o estado corrente e acrescenta sua contribuição. A soma é exata no fluxo residual; para atribuir logits, a normalização final precisa ser tratada de forma consistente. Uma decomposição aditiva não equivale a independência causal, pois a saída de um módulo altera a entrada dos seguintes.
+
+% ---------------- FIGURA 1: arquitetura ----------------
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/arquitetura.pdf}
+\caption{Arquitetura do CinLM-1B. A faixa superior mostra as 20 camadas (índices iniciados em zero); embaixo, a ordem das três operações residuais de um bloco. O sinal $+$ indica a soma da contribuição de cada módulo à representação que recebe.}
+\label{fig:arq}
+\end{figure}
+
+\subsection{Atenção causal híbrida}
+A cada quatro camadas ($\ell \bmod 4 = 3$), uma calcula atenção global com GQA sobre todo o contexto ($T\le 2.048$). As demais usam atenção com janela deslizante de $w=256$. Intuitivamente, a maioria das camadas ``lê com uma lanterna'' (só o trecho recente), e algumas olham o texto inteiro, o que barateia o cálculo sem perder o acesso a informações distantes. Na geração em lote com \textit{prompts} de tamanhos diferentes, máscaras de \textit{padding} à esquerda preservam a invariância relativa do RoPE e mantêm equivalência bit a bit com a decodificação gulosa sem \textit{padding} (verificada em testes unitários).
+
+\subsection{Memória condicional de \textit{n}-gramas (Engram)}
+Nas camadas $\mathcal{E}$, funções de \textit{hash} multiplicativas e estritamente causais mapeiam os bigramas e trigramas mais recentes ($n\in\{2,3\}$; 4 cabeças por ordem; 8 tabelas com dimensão $d_e=64$, concatenadas em $\mathbf{e}_t\in\mathbb{R}^{512}$) para tabelas de embeddings de tamanho primo. Uma ``porta'' escalar $\alpha_t\in(0,1)$, que depende do contexto, decide quanto do valor recuperado deve ser usado, antes de uma convolução causal \textit{depthwise} (kernel 4, inicializada em zero):
+\begin{align}
+  \alpha_t &= \sigma\!\left(\frac{N(\mathbf{h}_t)^\top N(\mathbf{W}_k\mathbf{e}_t)}{\sqrt{d}}\right),\\
+  \mathbf{v}_t &= \alpha_t\,\mathbf{W}_v\mathbf{e}_t,\\
+  \mathrm{Engram}(\mathbf{h}_t,\mathbf{x}_{\le t}) &= \mathbf{v}_t + {}\notag\\[-2pt]&\quad \mathrm{SiLU}\big(\mathrm{Conv1d}(\mathrm{RMSNorm}(\mathbf{v}_t))\big).
+\end{align}
+Na Eq.~(4), $N$ denota RMSNorm. Em termos simples: ao ler ``capital do'', o modelo consulta endereços associados à sequência, como quem abre fichas de um arquivo. A porta $\alpha_t$ regula quanto da informação entra na representação. Essas fichas guardam vetores aprendidos, não frases ou fatos isolados; colisões de \textit{hash} podem compartilhar endereços.
+
+\subsection{Mistura de especialistas esparsa com $\mathrm{ReLU}^2$}
+Cada camada de \textit{feed-forward} combina um especialista compartilhado, sempre ativo, com $E$ especialistas roteados, todos com ativação $\mathrm{ReLU}^2(z)=\max(0,z)^2$~\cite{primer2021}. As afinidades do roteador $\mathbf{a}_t=\sigma(\mathbf{W}_r\mathbf{u}_t)$ recebem um viés $\mathbf{b}\in\mathbb{R}^E$, sem gradiente, usado só para escolher os 2 melhores especialistas (\textit{top}-2). Os pesos de combinação são renormalizados a partir das afinidades sem viés. Após cada passo do otimizador, $\mathbf{b}$ é atualizado pela regra de sinal sem perda auxiliar~\cite{lossfree2024,deepseekv3} ($\Delta\mathbf{b}=\eta_b\,\mathrm{sign}(\bar{c}-\mathbf{c})$, recentrado em média zero): especialistas sobrecarregados ficam um pouco menos atraentes, e os ociosos, um pouco mais. Imagine uma equipe em que um integrante sempre participa e apenas dois especialistas adicionais são convocados para cada \textit{token}. O roteador decide quem participa, mas a especialização semântica de cada integrante não é predefinida. A Tabela~\ref{tab:arch} detalha as duas configurações treinadas.
 
 \begin{table}[t]
 \centering
+\caption{Configurações treinadas do CinLM}
+\label{tab:arch}
 \footnotesize
-\caption{Completed Training and Post-Training Checkpoints}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Componente} & \textbf{260M-A100M} & \textbf{1B-A200M} \\
+\midrule
+Parâmetros totais & 260,45\,M & 1.008,26\,M$^{\ast}$ \\
+Ativos por \textit{token}$^{\dagger}$ & 101,04\,M (38,8\%) & 203,98\,M (20,2\%) \\
+Dimensão $d$ / camadas $L$ & 640 / 16 & 768 / 20 \\
+Cabeças de atenção (Q / KV) & 10 / 2 & 12 / 2 \\
+Camadas SWA / globais & 12 / 4 & 15 / 5 \\
+Especialistas fixos / roteados & 1 / 8 (\textit{top}-2) & 1 / 16 (\textit{top}-2) \\
+Dim.\ FFN (fixo / roteado) & 1.024 / 1.024 & 1.280 / 1.792 \\
+Camadas Engram $\mathcal{E}$ & \{1, 5\} & \{1, 7\} \\
+Parâmetros nas tabelas Engram & 33,58\,M & 33,58\,M \\
+Contexto / vocabulário & 2.048 / 32.768 & 2.048 / 32.768 \\
+\bottomrule
+\multicolumn{3}{@{}p{0.95\columnwidth}@{}}{\scriptsize $^{\ast}$1.009,44\,M no pré-treino, com 1 cabeça MTP usada só no treino e removida na exportação. $^{\dagger}$Inclui os embeddings (21,0\,M no 260M; 25,2\,M no 1B); as tabelas de \textit{lookup} não entram na estimativa de parâmetros ativos densos. Não é uma medida direta de FLOPs.}
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+% =====================================================================
+\section{Treinamento e pós-treinamento}
+% =====================================================================
+Todos os experimentos rodaram em uma única GPU NVIDIA A100 de 80\,GB, em precisão mista BF16, com empacotamento de sequências ($T=2.048$). A Tabela~\ref{tab:runs} lista todos os \textit{checkpoints} avaliados.
+
+\begin{table}[t]
+\centering
+\caption{\textit{Checkpoints} de treino e pós-treino avaliados}
 \label{tab:runs}
-\setlength{\tabcolsep}{3.5pt}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{adjustbox}{max width=\columnwidth}
 \begin{tabular}{@{}llrr@{}}
 \toprule
-\textbf{Checkpoint} & \textbf{Optimizer / Regime} & \textbf{Steps} & \textbf{Tokens} \\
+\textbf{\textit{Checkpoint}} & \textbf{Otimizador / regime} & \textbf{Passos} & \textbf{\textit{Tokens}} \\
 \midrule
-\texttt{CinLM-260M-Base} & AdamW, Cosine & 10,000 & 1.229B \\
-\texttt{CinLM-1B-Base} & Muon+AdamW, WSD+MTP & 15,260 & 2.000B \\
-\texttt{CinLM-1B-SFT} & AdamW, Hybrid Thinking & 2,000 & 131.1M \\
-\texttt{CinLM-1B-RSI} (Run A) & AdamW, SimPO (no replay) & 1--3 rds & On-policy \\
-\texttt{CinLM-1B-RSI} (Run B) & AdamW, SimPO+Replay & 2 rds & On-policy \\
+\mdl{CinLM-260M-Base} & AdamW, cosseno & 10.000 & 1,229\,B \\
+\mdl{CinLM-1B-Base} & Muon+AdamW, WSD+MTP & 15.260 & 2,000\,B \\
+\mdl{CinLM-1B-SFT} & AdamW, \textit{hybrid thinking} & 2.000 & 131,1\,M \\
+\mdl{CinLM-1B-RSI} (A) & AdamW, SimPO & 1--3 rod. & \textit{on-policy} \\
+\mdl{CinLM-1B-RSI} (B) & AdamW, SimPO+\textit{replay} & 2 rod. & \textit{on-policy} \\
 \bottomrule
 \end{tabular}
+\end{adjustbox}
 \end{table}
 
-\subsection{Pretraining (\texttt{CinLM-1B-Base})}
-\texttt{CinLM-1B-Base} was pretrained for 15,260 steps (2,000,158,720 tokens; 30.6~h wall time; $\approx 23.2\text{k}$ tok/s) with batch size $8 \times 8$ accumulation (131,072 tok/step) on a streaming PT-BR mixture comprising 55\% \texttt{Polygl0t/gigaverbo-v2} (\texttt{edu\_high}), 30\% \texttt{Polygl0t/gigaverbo-v2-synth}, and 15\% \texttt{HuggingFaceFW/fineweb-edu}. Optimization used hybrid \texttt{MuonWithAuxAdam}~\cite{muon2025}: 5-step quintic Newton--Schulz orthogonalization with RMS scaling $0.2\sqrt{\max(m,n)}$ on 950.40M 2D hidden weights, AdamW on embeddings/norms/routers (25.46M params), and a $3.0\times$ learning-rate multiplier on the 33.58M sparse Engram table parameters. A Warmup-Stable-Decay (WSD) schedule ($3\times 10^{-4} \rightarrow 3\times 10^{-5}$, 15\% final decay) and 1-head Multi-Token Prediction ($\lambda_{\text{MTP}} = 0.3$) yielded final training NTP loss 2.55--2.61 (min 2.512), MTP loss 3.10--3.21, and gradient norm 0.42--0.49.
+\subsection{Pré-treino (\mdl{CinLM-1B-Base})}
+O modelo foi pré-treinado por 15.260 passos (2.000.158.720 \textit{tokens}; 30,6\,h de tempo total de relógio, equivalente a $\approx 18{,}2$ mil \textit{tokens}/s médios incluindo salvamentos periódicos de \textit{checkpoints} e retomadas, com vazão estacionária por passo de $\approx 23{,}2$ mil \textit{tokens}/s), com lote $8\times 8$ por acumulação (131.072 \textit{tokens} por passo). Os dados vieram de uma mistura em \textit{streaming} de 55\% \mdl{Polygl0t/gigaverbo-v2} (\mdl{edu\_high}), 30\% \mdl{gigaverbo-v2-synth} e 15\% \mdl{HuggingFaceFW/fineweb-edu}~\cite{fineweb2024}.
 
-\subsection{Hybrid-Thinking SFT (\texttt{CinLM-1B-SFT})}
-Starting from \texttt{ckpt\_step\_15260.pt}, we performed 2,000 steps of assistant-only masked SFT (131,072,000 packed tokens; $65{,}536$ tok/step; AdamW $\text{lr}=3\times 10^{-5}\rightarrow 4\times 10^{-6}$; $\approx 26.8\text{k}$ tok/s) on eight Apache-2.0 splits of \texttt{Polygl0t/gigaverbo-v2-sft} (35\% general, 23\% retrieval, 16\% reasoning with native \texttt{<think>...</think>}, 9\% summarization, 5\% code, 4\% math\_cot, 4\% system\_prompts, 4\% rewriting) with cyclic split reloading and 2.5\% CinLM identity examples. Conversations containing \texttt{<think>} blocks ($\le 3{,}000$ chars) received the system directive \texttt{Modo: pensar.}; direct conversations received \texttt{Modo: direto.}. Training loss decreased from 3.0279 (step 1) to 1.5402 (step 950) and ended at 1.9986 (step 2,000, gradient norm 0.7986), exhibiting step-wise variance across ordered parquet shards.
+O otimizador determina como os pesos mudam a cada passo. Enquanto AdamW adapta atualizações elemento a elemento, Muon transforma a matriz de momentum para equilibrar suas direções singulares; o objetivo é melhorar a eficiência do aprendizado, não acelerar automaticamente a inferência. A otimização usou o Muon~\cite{muonblog2024,muon2025} com AdamW auxiliar: 5 passos de ortogonalização de Newton--Schulz quíntica com escala RMS $0{,}2\sqrt{\max(m,n)}$ nos 950,40\,M de pesos 2D ocultos; AdamW nos embeddings, normas e roteadores (25,46\,M); e taxa de aprendizado $3\times$ maior nos 33,58\,M de parâmetros das tabelas Engram, cujas consultas são esparsas. O cronograma foi \textit{Warmup-Stable-Decay} (WSD)~\cite{minicpm2024}, de $3\times10^{-4}$ a $3\times10^{-5}$, com decaimento nos últimos 15\%. Uma cabeça de previsão de múltiplos \textit{tokens} (MTP)~\cite{mtp2024} com peso $\lambda_{\text{MTP}}=0{,}3$ foi usada só no treino. Ao final, a perda de próximo \textit{token} ficou entre 2,55 e 2,61 (mínimo 2,512), a perda MTP entre 3,10 e 3,21, e a norma do gradiente entre 0,42 e 0,49.
 
-\subsection{Verifiable Neuro-Symbolic RSI (\texttt{CinLM-1B-RSI})}
-We implemented an on-policy iterative post-training loop (\texttt{scripts/rsi\_agent\_loop.py}) over four procedurally generated PT-BR task families verified strictly by deterministic Python rules (zero LLM judge): (1) \texttt{grounded\_json} schema extraction, (2) \texttt{calc\_agent} word problems with an AST-safe \texttt{<calc>expr</calc>} arithmetic evaluator, (3) \texttt{logic\_think} transitive/calendar deduction with \texttt{<think>}, and (4) \texttt{ifeval\_ptbr} formatting/length/keyword constraints plus $n$-gram repetition detection. Each round samples $K=4$ trajectories per training task (96 tasks/round), forms on-policy $(\text{chosen}, \text{rejected})$ pairs (separately logging self-discovered Pass@$K$ wins vs.\ gold-guided contrasts), and optimizes reference-free SimPO~\cite{simpo2024} with an NLL anchor. Run~B adds positive NLL \emph{replay anchors} for categories reaching 100\% Pass@$K$, lowers learning rate to $2.5\times 10^{-6}$ ($\lambda_{\text{NLL}}=0.35$), and executes \texttt{<calc>} calls via a batched Python AST REPL during generation.
+\subsection{SFT com ``pensamento híbrido'' (\mdl{CinLM-1B-SFT})}
+A partir de \mdl{ckpt\_step\_15260.pt}, fizemos 2.000 passos de SFT com perda calculada só nas respostas do assistente (131.072.000 \textit{tokens} de entrada processados; 65.536 por passo; AdamW, $\text{lr}=3\times10^{-5}\rightarrow4\times10^{-6}$; vazão estacionária $\approx 26{,}8$ mil \textit{tokens}/s). Usamos oito subconjuntos Apache-2.0 do \mdl{Polygl0t/gigaverbo-v2-sft}: 35\% geral, 23\% recuperação, 16\% raciocínio com blocos \texttt{<think>...</think>}, 9\% sumarização, 5\% código, 4\% matemática com cadeia de raciocínio, 4\% \textit{system prompts} e 4\% reescrita, mais 2,5\% de exemplos de identidade do CinLM. Conversas com blocos \texttt{<think>} (até 3.000 caracteres) receberam a instrução de sistema \texttt{Modo: pensar.}; as demais, \texttt{Modo: direto.}. Assim, o mesmo modelo aprende a responder direto ou a ``pensar em voz alta'', conforme o pedido.
 
-\section{Experimental Results}
+A perda de treino caiu de 3,03 (passo 1) até o mínimo de 1,54 (1,538 no passo 870; 1,540 no passo 950), oscilou para cima a partir do passo 1.060 (entre 1,87 e 2,31), voltou a cair para 1,65 (passo 1.760) e encerrou em 2,00 (passo 2.000, norma do gradiente 0,80), conforme a série completa de 201 registros na Fig.~\ref{fig:sftloss}. A oscilação em degraus é compatível com a transição entre blocos temáticos nos arquivos parquet em \textit{streaming}; sem métricas por fonte nem conjunto de validação próprio do SFT, não é possível confirmar a causa.
 
-\subsection{Zero-Truncation Sliding-Window Language Modeling (BPB)}
-Because tokenizers segment Portuguese differently (2.79--5.01 bytes/token), we evaluate Bits-Per-Byte:
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/sft_loss.pdf}
+\caption{Perda de treino e taxa de aprendizado ao longo de todos os 2.000 passos do SFT (201 registros completos, de 10 em 10 passos, mais o passo 1; média móvel de 9 registros).}
+\label{fig:sftloss}
+\end{figure}
+
+\subsection{Pós-treino verificável iterativo (\mdl{CinLM-1B-RSI})}
+Implementamos um laço iterativo de pós-treino \textit{on-policy} (\mdl{scripts/rsi\_agent\_loop.py}; RSI, do inglês \textit{recursive self-improvement}) sobre quatro famílias de tarefas em PT-BR, geradas proceduralmente e verificadas \emph{apenas} por regras determinísticas em Python, sem LLM como juiz:
+(1) \mdl{grounded\_json}: extrair dados para um esquema JSON;
+(2) \mdl{calc\_agent}: problemas de matemática com uma calculadora segura (\texttt{<calc>expr</calc>}, avaliada por AST);
+(3) \mdl{logic\_think}: deduções transitivas e de calendário com \texttt{<think>};
+(4) \mdl{ifeval\_ptbr}: restrições de formato, tamanho e palavras-chave, inspiradas no IFEval~\cite{ifeval2023}, mais detecção de repetição por $n$-gramas.
+
+Em cada rodada, o modelo gera $K=4$ respostas amostradas ($\text{temperatura}=0{,}8$, $\text{top-}p=0{,}9$, penalidade de repetição $1{,}12$) para cada uma das 96 tarefas de treino. Respostas aprovadas e reprovadas formam pares (escolhida, rejeitada); registramos à parte os pares em que o próprio modelo acertou (vitórias Pass@$K$) e os contrastes guiados por uma resposta de referência. Esses pares alimentam o SimPO~\cite{simpo2024}, sem modelo de referência, com uma âncora de verossimilhança (NLL). A execução~B acrescenta \emph{âncoras de replay}: exemplos positivos das categorias que já atingiram 100\% Pass@$K$, para que o modelo não ``desaprenda'' o que já sabe. Ela também reduz a taxa de aprendizado para $2{,}5\times10^{-6}$ ($\lambda_{\text{NLL}}=0{,}35$) e executa as chamadas \texttt{<calc>} durante a geração, por meio de um interpretador AST em lote.
+
+% =====================================================================
+\section{Resultados}
+% =====================================================================
+\subsection{Modelagem de linguagem sem truncamento (BPB)}
+Imagine dois leitores: um divide ``computação'' em dois pedaços, o outro em três. Contar erros por pedaço não produz uma comparação direta. Tokenizadores diferentes cortam o português em unidades de tamanhos diferentes (de 2,79 a 5,01 bytes por \textit{token} neste teste). Por isso, a perplexidade por \textit{token} não é comparável entre modelos. Medimos então os bits por byte:
 \begin{equation}
-    \mathrm{BPB} = \frac{\sum_{d}\sum_{t=1}^{N_d-1} -\ln p(x_{d,t}\mid x_{d,<t})}{\ln(2) \cdot B_{\text{pred}}},
+  \mathrm{BPB}=\frac{\sum_{d}\sum_{t=1}^{N_d-1}-\ln p(x_{d,t}\mid x_{d,<t})}{\ln(2)\cdot B_{\text{pred}}},
 \end{equation}
-where $B_{\text{pred}}$ sums exact UTF-8 bytes of predicted tokens $x_{d,1\dots N_d-1}$ (subtracting the unpredicted first token's bytes per document) with \texttt{add\_special\_tokens=False}. To eliminate truncation bias identified during code auditing (where 2,048-token truncation previously caused models with different bytes/token ratios to evaluate disparate subsets of long articles), commit \texttt{56feabf} enforces overlapping sliding windows ($W=2{,}048$, stride $1{,}024$) scoring every token exactly once over 100\% of every document.
+em que $B_{\text{pred}}$ estima os bytes UTF-8 correspondentes aos \textit{tokens} previstos $x_{d,1\dots N_d-1}$ (descontando, em cada documento, o primeiro \textit{token}, que não é previsto), com \texttt{add\_special\_tokens=False}.
 
-Table~\ref{tab:bpb_wiki} reports the 9-model leaderboard on six Portuguese Wikipedia articles (203,950 raw UTF-8 bytes; \texttt{wikimedia/wikipedia}, \texttt{20231101.pt}). On identical bytes, \texttt{CinLM-1B-Base} (0.8380 BPB) improves by 13.2\% over \texttt{CinLM-260M-Base} (0.9650), outperforms multilingual baselines \texttt{Qwen3-0.6B-Base} ($-6.5\%$), \texttt{Qwen2.5-0.5B} ($-9.5\%$), and \texttt{SmolLM2-360M} ($-30.8\%$), and remains within 3.3\% of Portuguese-specialized \texttt{Tucano-160m} (0.8113, trained on 169B tokens~\cite{tucano2025}).
+Uma auditoria do código encontrou um viés: ao truncar cada documento em 2.048 \textit{tokens}, modelos com tokenizadores mais ``eficientes'' eram avaliados em trechos maiores do mesmo artigo. A revisão \texttt{56feabf} corrigiu isso com janelas deslizantes sobrepostas ($W=2.048$, passo 1.024): cada \textit{token} de cada documento é pontuado exatamente uma vez, com até 2.047 \textit{tokens} anteriores e sobreposição nominal de 1.024 \textit{tokens} após a primeira janela.
+
+A Tabela~\ref{tab:bpb_wiki} traz o ranking de 9 modelos em seis artigos da Wikipédia em português (203.950 bytes; \mdl{wikimedia/wikipedia}, \mdl{20231101.pt}). Nos mesmos bytes, o \mdl{CinLM-1B-Base} (0,838) melhora 13,2\% sobre o \mdl{CinLM-260M-Base} (0,965), supera o \mdl{Qwen3-0.6B-Base} (6,5\% menor), o \mdl{Qwen2.5-0.5B} (9,5\%) e o \mdl{SmolLM2-360M}~\cite{smollm2} (30,8\%), e fica 3,3\% atrás do \mdl{Tucano-160m}, especializado em português e treinado com 169\,B de \textit{tokens}~\cite{tucano2025}. A Fig.~\ref{fig:bpb_tokens} permite ler o ranking e, separadamente, situar os modelos pelo volume de dados de treino. O gráfico não deve ser interpretado como uma lei de escala: cada modelo foi treinado em condições diferentes.
 
 \begin{table}[t]
 \centering
-\footnotesize
-\caption{Zero-Truncation Sliding-Window BPB on Portuguese Wikipedia (6 Docs, 203,950 Raw Bytes, $W=2048$, Stride $1024$)}
+\caption{BPB sem truncamento na Wikipédia em português (6 artigos, 203.950 bytes, $W=2.048$, passo 1.024)}
 \label{tab:bpb_wiki}
-\setlength{\tabcolsep}{2.8pt}
-\begin{tabular}{@{}lrrrrr@{}}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}lrrrr@{}}
 \toprule
-\textbf{Model} & \textbf{Act.\ (M)} & \textbf{Pred Bytes} & \textbf{B/Tok} & \textbf{PPL} & \textbf{BPB $\downarrow$} \\
+\textbf{Modelo} (\textit{tokens} de treino) & \textbf{Ativos (M)} & \textbf{B/Tok} & \textbf{PPL}$^{\ast}$ & \textbf{BPB}\,$\downarrow$ \\
 \midrule
-\texttt{Tucano-1b1} (250B tok) & 1100.0 & 203,927 & 5.01 & 10.31 & \textbf{0.6722} \\
-\texttt{Tucano-160m} (169B tok) & 162.4 & 203,927 & 5.01 & 16.71 & 0.8113 \\
-\texttt{CinLM-1B-Base} (2B tok) & 204.0 & 203,938 & 4.71 & 15.44 & \textbf{0.8380} \\
-\texttt{CinLM-1B-SFT} & 204.0 & 203,938 & 4.71 & 17.82 & 0.8819 \\
-\texttt{Qwen3-0.6B-Base} (36T) & 596.0 & 203,937 & 3.55 & 9.05 & 0.8961 \\
-\texttt{CinLM-1B-RSI} (Run B R2) & 204.0 & 203,938 & 4.71 & 19.08 & 0.9029 \\
-\texttt{Qwen2.5-0.5B} (18T) & 494.0 & 203,937 & 3.55 & 9.73 & 0.9258 \\
-\texttt{CinLM-260M-Base} (1.2B) & 101.0 & 203,938 & 4.71 & 23.37 & 0.9650 \\
-\texttt{SmolLM2-360M} (4T) & 361.8 & 203,937 & 2.79 & 10.41 & 1.2116 \\
+\mdl{Tucano-1b1} (250\,B) & 1.100,0 & 5,01 & 10,31 & \textbf{0,6722} \\
+\mdl{Tucano-160m} (169\,B) & 162,4 & 5,01 & 16,71 & 0,8113 \\
+\mdl{CinLM-1B-Base} (2\,B) & 204,0 & 4,71 & 15,44 & \textbf{0,8380} \\
+\mdl{CinLM-1B-SFT} & 204,0 & 4,71 & 17,82 & 0,8819 \\
+\mdl{Qwen3-0.6B-Base} (36\,T) & 596,0 & 3,55 & 9,05 & 0,8961 \\
+\mdl{CinLM-1B-RSI} (B, R2) & 204,0 & 4,71 & 19,08 & 0,9029 \\
+\mdl{Qwen2.5-0.5B} (18\,T) & 494,0 & 3,55 & 9,73 & 0,9258 \\
+\mdl{CinLM-260M-Base} (1,2\,B) & 101,0 & 4,71 & 23,37 & 0,9650 \\
+\mdl{SmolLM2-360M} (4\,T) & 361,8 & 2,79 & 10,41 & 1,2116 \\
 \bottomrule
+\multicolumn{5}{@{}p{0.95\columnwidth}@{}}{\scriptsize $^{\ast}$Perplexidade por \textit{token}: \emph{não} é comparável entre tokenizadores diferentes; use o BPB. Bytes previstos: 203.927 (Tucano), 203.937 (Qwen, SmolLM2) e 203.938 (CinLM); a diferença vem só do primeiro \textit{token} de cada documento.}
 \end{tabular}
+\end{adjustbox}
 \end{table}
 
-On a secondary in-domain held-out split (\texttt{val\_ptbr\_200kb.jsonl}, 71 documents from \texttt{gigaverbo-v2 edu\_high}, 200,159 bytes, all $<2{,}048$ tokens), \texttt{CinLM-1B-Base} achieved 0.8141 BPB vs.\ 0.8347 (\texttt{Tucano-160m}), 0.8716 (\texttt{CinLM-1B-SFT}), 0.9297 (\texttt{CinLM-260M-Base}), 0.9466 (\texttt{CinLM-1B-RSI} Run~A R1), 0.9596 (\texttt{Qwen2.5-0.5B}), and 1.4852 (\texttt{SmolLM2-135M}). Because this corpus is drawn from the same source distribution as CinLM pretraining, Wikipedia (Table~\ref{tab:bpb_wiki}) is treated as our primary cross-model comparison.
+% ---------------- FIGURA 3: BPB vs tokens ----------------
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/bpb.pdf}
+\caption{(A) Ranking de BPB na Wikipédia em português (203.950 bytes brutos). (B) BPB em função do volume de pré-treino divulgado, em escala logarítmica; cada ponto corresponde a um modelo base. A comparação não controla o tamanho total, o domínio dos dados nem o custo computacional. B = bilhão; T = trilhão.}
+\label{fig:bpb_tokens}
+\end{figure*}
 
-\subsection{Inference Efficiency Finding: Sparsity Does Not Equal Speed}
-In the A100 evaluation of Table~\ref{tab:bpb_wiki}, \texttt{CinLM-1B-Base} required 7.0~s (6.4~s warm for SFT/RSI) versus 1.5~s for dense \texttt{Tucano-1b1}, 0.7~s for \texttt{Tucano-160m}, and 2.9~s for \texttt{Qwen3-0.6B-Base}. Despite activating only 20.2\% of parameters per token, the PyTorch reference MoE dispatch loops sequentially over active experts per layer with host synchronization, eliminating theoretical FLOP speedups. Adding left-padded batched generation with explicit \texttt{attention\_mask} (\texttt{dab2e98}) reduced 40-task RSI evaluation latency from 366.4~s ($B=1$) to 8.6~s ($B=40$, $42.6\times$ speedup).
+Em um segundo conjunto de validação, do mesmo domínio do treino (\mdl{val\_ptbr\_200kb.jsonl}: 71 documentos do \mdl{gigaverbo-v2 edu\_high}, 200.159 bytes, todos com menos de 2.048 \textit{tokens}), o \mdl{CinLM-1B-Base} obteve 0,8141 BPB, contra 0,8347 (\mdl{Tucano-160m}), 0,8716 (\mdl{CinLM-1B-SFT}), 0,9297 (\mdl{CinLM-260M-Base}), 0,9466 (\mdl{CinLM-1B-RSI} A, R1), 0,9596 (\mdl{Qwen2.5-0.5B}) e 1,4852 (\mdl{SmolLM2-135M}). Como esse conjunto vem da mesma fonte do pré-treino, ele pode favorecer o CinLM; a Wikipédia (Tabela~\ref{tab:bpb_wiki}) é nossa comparação principal.
 
-\subsection{Verifiable Neuro-Symbolic RSI and Catastrophic Forgetting}
-Table~\ref{tab:rsi} summarizes performance on the 40 held-out PT-BR tasks (10/category, disjoint procedural seeds). Three empirical findings emerge:
+\subsection{Eficiência: esparsidade não é velocidade}
+Na avaliação da Tabela~\ref{tab:bpb_wiki}, o \mdl{CinLM-1B-Base} levou 7,0\,s (6,4\,s nas variantes SFT/RSI), contra 1,5\,s do \mdl{Tucano-1b1} (denso), 0,7\,s do \mdl{Tucano-160m} e 2,9\,s do \mdl{Qwen3-0.6B-Base}. Mesmo usando só 20,2\% dos parâmetros por \textit{token}, a implementação de referência em PyTorch percorre os especialistas ativos um a um, com sincronizações entre CPU e GPU, o que é um possível motivo para a economia teórica não se converter em menor tempo de execução (a ser confirmado por perfilamento). Em contrapartida, a geração em lote com \textit{padding} à esquerda e \texttt{attention\_mask} explícita (\texttt{dab2e98}) reduziu o tempo da avaliação de 40 tarefas de 366,4\,s ($B=1$) para 8,6\,s ($B=40$), uma aceleração de $42{,}6\times$.
+
+\subsection{Pós-treino verificável e esquecimento}
+A Tabela~\ref{tab:rsi} e a Fig.~\ref{fig:rsi} mostram o desempenho em 40 tarefas de teste em PT-BR (10 por categoria), com sementes procedurais separadas das de treino. Todas as avaliações da Tabela~\ref{tab:rsi} usaram decodificação gulosa ($\text{temperatura}=0{,}0$, penalidade de repetição $1{,}15$ e até 160 \textit{tokens} + 80 pós-\texttt{<calc>} no CinLM; \texttt{do\_sample=False}, penalidade $1{,}12$ e até 180 \textit{tokens} no Qwen). Três achados se destacam:
 \begin{enumerate}
-    \item \textbf{Tool Execution Bottleneck:} In Run~A Round~1 (no \texttt{<calc>} execution), \texttt{CinLM-1B} achieved 60.0\% overall Pass@1 and 0.0\% repetition, but scored 0.0\% on \texttt{calc\_agent} because it emitted valid symbolic \texttt{<calc>} expressions yet miscomputed arithmetic mentally. Enabling the Python AST REPL (\texttt{--execute-calc-tool}) on the \emph{exact same frozen weights} (fresh seed 2099) raised \texttt{calc\_agent} from 0\% to 70\% and overall Pass@1 to \textbf{72.5\%}.
-    \item \textbf{Category Forgetting Without Replay:} When Run~A continued training after \texttt{grounded\_json} reached 100\%, zero \texttt{grounded\_json} failure pairs were harvested; SimPO consequently degraded \texttt{grounded\_json} from $100\% \rightarrow 0\%$ (overall $72.5\% \rightarrow 55.0\%$, repetition $0\% \rightarrow 20\%$) before rebounding to 70.0\% in the subsequent round.
-    \item \textbf{Monotonic Improvement and Reduced Alignment Tax with Replay:} In Run~B (\texttt{--replay-anchors}, $\text{lr}=2.5\times 10^{-6}$), Pass@1 increased monotonically ($7.5\% \rightarrow 45.0\% \rightarrow 65.0\%$), self-discovered Pass@$K$ training pairs rose nearly $10\times$ ($4 \rightarrow 39$), repetition remained 0.0\%, and Wikipedia BPB regression over SFT was limited to $+2.38\%$ ($0.8819 \rightarrow 0.9029$, vs.\ $+8.6\%$ without replay on \texttt{val\_ptbr\_200kb}).
+  \item \textbf{A ferramenta pode reduzir erros de cálculo.} Na rodada~1 da execução~A, sem executar a calculadora, o modelo fez 60,0\% no geral, sem repetição, mas 0\% em \mdl{calc\_agent}: escrevia expressões \texttt{<calc>} corretas e depois errava a conta ``de cabeça''. Com o interpretador ligado, \emph{nos mesmos pesos}, \mdl{calc\_agent} subiu de 0\% para 70\% e o total para 72,5\%. Essa avaliação, porém, usou outra semente (2099), e \mdl{logic\_think} caiu de 70\% para 50\% sem nenhuma mudança nos pesos, ilustrando o ruído amostral com 10 tarefas por categoria.
+  \item \textbf{Sem \textit{replay}, o modelo esquece.} Quando \mdl{grounded\_json} chegou a 100\%, a execução~A deixou de gerar pares de erro dessa categoria. O SimPO então derrubou \mdl{grounded\_json} de 100\% para 0\% (total de 72,5\% para 55,0\%; repetição de 0\% para 20\%), e a categoria só se recuperou (100\%) na rodada seguinte.
+  \item \textbf{A execução com \textit{replay} apresenta melhora nas duas rodadas.} Na execução~B, o Pass@1 subiu a cada rodada ($7{,}5\%\rightarrow45{,}0\%\rightarrow65{,}0\%$), os pares em que o próprio modelo acertou aumentaram quase $10\times$ (de 4 para 39), a repetição ficou em 0\% e o BPB na Wikipédia piorou só 2,38\% em relação ao SFT ($0{,}8819\rightarrow0{,}9029$). Em relação ao modelo base, o custo acumulado de SFT e RSI é de 7,7\% ($0{,}838\rightarrow0{,}903$). Como a execução~B também alterou a taxa de aprendizado e o uso da calculadora, não é possível atribuir a melhora exclusivamente ao \textit{replay}.
 \end{enumerate}
 
 \begin{table}[t]
 \centering
-\footnotesize
-\caption{Held-Out 40-Task Verifiable PT-BR Suite (Pass@1 \%)}
+\caption{Conjunto de teste verificável em PT-BR com 40 tarefas (Pass@1, \%)}
 \label{tab:rsi}
-\setlength{\tabcolsep}{2.8pt}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\columnwidth}
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
-\textbf{Model / Stage} & \textbf{JSON} & \textbf{Calc} & \textbf{Logic} & \textbf{IFEval} & \textbf{Rep$\downarrow$} & \textbf{All} \\
+\textbf{Modelo / etapa} & \textbf{JSON} & \textbf{Calc} & \textbf{Lógica} & \textbf{IFEval} & \textbf{Rep.}\,$\downarrow$ & \textbf{Total} \\
 \midrule
-\texttt{Qwen2.5-0.5B-Inst.} & 100 & 70 & 10 & 10 & 7.5 & 47.5 \\
+\mdl{Qwen2.5-0.5B-Inst.}$^{\dagger}$ & 100 & 70 & 10 & 10 & 7,5 & 47,5 \\
 \midrule
-\texttt{CinLM-1B-SFT} (R0) & 0 & 20 & 10 & 0 & 25.0 & 7.5 \\
-Run A R1 (no REPL) & 90 & 0 & 70 & 80 & 0.0 & 60.0 \\
-Run A R1 (+REPL, s2099) & 100 & 70 & 50 & 70 & 0.0 & \textbf{72.5} \\
-Run A R2 (no replay) & 0 & 80 & 50 & 90 & 20.0 & 55.0 \\
-Run A R3 (no replay) & 100 & 60 & 30 & 90 & 5.0 & 70.0 \\
+\mdl{CinLM-1B-SFT} (R0) & 0 & 20 & 10 & 0 & 25,0 & 7,5 \\
+A, R1 (sem calc.) & 90 & 0 & 70 & 80 & 0,0 & 60,0 \\
+A, R1 (+calc., s2099) & 100 & 70 & 50 & 70 & 0,0 & \textbf{72,5} \\
+A, R2 (sem \textit{replay}) & 0 & 80 & 50 & 90 & 20,0 & 55,0 \\
+A, R3 (sem \textit{replay}) & 100 & 60 & 30 & 90 & 5,0 & 70,0 \\
 \midrule
-Run B R1 (+Replay) & 80 & 10 & 60 & 30 & 0.0 & 45.0 \\
-Run B R2 (+Replay) & 80 & 50 & 60 & 70 & 0.0 & \textbf{65.0} \\
+B, R1 (+\textit{replay}) & 80 & 10 & 60 & 30 & 0,0 & 45,0 \\
+B, R2 (+\textit{replay}) & 80 & 50 & 60 & 70 & 0,0 & \textbf{65,0} \\
 \bottomrule
+\multicolumn{7}{@{}p{0.95\columnwidth}@{}}{\scriptsize Com 10 tarefas por categoria, cada tarefa vale 10 pontos percentuais. IC 95\% (Wilson) no total: 65,0\% $\rightarrow$ [49,5; 77,9]; 47,5\% $\rightarrow$ [32,9; 62,5]. $^{\dagger}$Recebeu os mesmos 40 \textit{prompts}, mas sem execução externa de \texttt{<calc>}.}
 \end{tabular}
+\end{adjustbox}
 \end{table}
 
-\subsection{Mechanistic Interpretability Findings}
-Direct audits of \texttt{CinLM-1B-Base} (\texttt{ckpt\_step\_15260.pt}) and \texttt{CinLM-1B-RSI} yielded four quantitative observations:
-\begin{itemize}
-    \item \textbf{Cross-Window Associative Recall:} On counterfactual key-value recall spanning beyond the $w=256$ SWA window, \texttt{CinLM-1B-Base} achieved 75\% accuracy at 128 tokens (logit margin $+1.04$), \textbf{100\% at 384 tokens} ($+2.12$), 75\% at 768 tokens ($+1.86$), and \textbf{100\% at 1,280 tokens} ($+1.27$), indicating functional induction across global attention layers.
-    \item \textbf{Causal Component Ablations:} On the factual probe \textit{``A capital do Brasil é''} (top-1 token \textit{`` Brasília''}, $p=0.30599$), zeroing Engram gates (\texttt{engram\_zeroed}) reduced target probability to $0.2270$ (\textbf{$-25.8\%$ relative}, $5.6\times$ larger than the $-4.6\%$ drop observed in \texttt{CinLM-260M}, where Engram lacked the $3.0\times$ LR multiplier). Zeroing global attention (\texttt{global\_attn\_zeroed}) reduced probability to $0.2100$ (\textbf{$-31.4\%$ relative}).
-    \item \textbf{Natural Activation Sparsity:} Across audited prompts, $\mathrm{ReLU}^2$ FFN activations exhibited \textbf{73.6\% exact zeros}.
-    \item \textbf{Mode-Conditioned MoE Specialization:} Probing 56 \texttt{direct} vs.\ 227 \texttt{<think>} tokens across all 20 layers of \texttt{CinLM-1B-RSI} revealed differentiated routing in \textbf{20/20 layers}. For example, Layer~0 Expert~2 activated on 9.47\% of \texttt{<think>} tokens vs.\ 0.89\% of \texttt{direct} tokens ($10.6\times$ lift), Layer~1 Expert~1 activated on 13.44\% vs.\ 1.79\% ($7.5\times$), while Layer~0 Expert~3 showed the inverse preference (13.39\% \texttt{direct} vs.\ 4.41\% \texttt{<think>}, $3.0\times$).
-\end{itemize}
+% ---------------- FIGURA 4: progressao RSI ----------------
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/rsi.pdf}
+\caption{Evolução observada nas execuções A e B. O painel superior mostra a pontuação total e o inferior isola JSON. O losango representa uma avaliação da R1 com calculadora e outra semente; não é um ponto adicional da trajetória. \textit{Replay}, taxa de aprendizado e ferramenta variaram simultaneamente.}
+\label{fig:rsi}
+\end{figure}
 
-\subsection{Cross-Architecture Latent Transplantation and Closed-Form Engram Writing}
-Following Plato's Key~\cite{platoskey2026,platonic2024}, we evaluated linear representation transplantation from frozen \texttt{Qwen/Qwen2.5-1.5B} ($d_A=1{,}536$, dense GQA, 18T tokens) into frozen \texttt{CinLM-1B-Base} ($d_B=768$, hybrid SWA+Engram+MoE, 2B tokens) across 120 curated PT-BR factual prompts (90 calibration, 30 held-out test). After centering and PCA projection ($k=64$), an orthogonal Procrustes map $\mathbf{R}^\star = \arg\min_{\mathbf{R}^\top\mathbf{R}=\mathbf{I}} \|\mathbf{Z}_A \mathbf{R} - \mathbf{Z}_B\|_F$ was fitted on calibration pairs and used to override CinLM's final-token residual stream at test time.
+\subsection{Interpretabilidade mecanística}
+Auditamos diretamente o \mdl{CinLM-1B-Base} (passo 15.260) e o \mdl{CinLM-1B-RSI}. Destacamos quatro observações.
 
-As shown in Table~\ref{tab:plato}, injecting translated \texttt{Qwen2.5-1.5B} Layer~12 states into \texttt{CinLM-1B-Base} Layer~5 raised held-out accuracy from 33.3\% (10/30) to \textbf{43.3\%} (13/30, matching the donor), whereas Haar-random orthogonal rotation collapsed accuracy to 3.3\% (1/30) and mismatched fact vectors collapsed accuracy to 10.0\% (3/30). Crucially, qualitative inspection revealed an important nuance: strict ``dark memory'' recovery on facts where CinLM lacked entity knowledge was \textbf{0/4} (0.0\%); in all 3 recovered cases (\textit{Amsterdã}, \textit{Berlim}, \textit{Pequim}), baseline CinLM already produced the entity after a verbose prefix (e.g., \textit{``a cidade de Berlim,''}), and linear transplantation compressed decoding directly onto the answer token.
+\textbf{Recordação associativa a longa distância.} Num teste contrafactual de chave e valor com $n=4$ pares por distância (\textit{Alfa}, \textit{Beta}, \textit{Gama}, \textit{Delta}, em \mdl{scripts/eval\_cinlm.py}), o \mdl{CinLM-1B-Base} acertou 75\% (3/4) a 128 \textit{tokens} (margem de logit $+1{,}04$), 100\% (4/4) a 384 ($+2{,}12$), 75\% (3/4) a 768 ($+1{,}86$) e 100\% (4/4) a 1.280 ($+1{,}27$), ou seja, até $5\times$ a janela local (Fig.~\ref{fig:recall}). A distância de 128 fica \emph{dentro} da janela SWA. Além disso, camadas SWA empilhadas podem, em princípio, propagar informação além de 256 \textit{tokens} (até $15\times256$ \textit{tokens} ao longo das 15 camadas locais). Portanto, o resultado é \emph{compatível} com recuperação via atenção global, semelhante às \textit{induction heads}~\cite{olsson2022}, mas não a prova isoladamente.
 
-Finally, computing the residual delta $\Delta\mathbf{h}_i = \alpha(\hat{\mathbf{z}}_i - \mathbf{h}_i)$ for those 3 facts at Engram Layer~7 and writing $\Delta\mathbf{e}_i = \mathbf{W}_v^+ (\Delta\mathbf{h}_i / \max(\alpha_t, 0.25))$ directly into the hashed $n$-gram buckets (zero backpropagation) raised standalone \texttt{CinLM-1B-Base} accuracy (with the donor removed) from \textbf{33.3\% (10/30) to 36.7\% (11/30)}.
+% ---------------- FIGURA 5: recall vs distancia ----------------
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/recall.pdf}
+\caption{Recordação associativa contrafactual por distância ($n=4$ pares por distância). Percentuais e margens de logit acima das barras. A faixa cinza representa a janela de uma única camada SWA (256 \textit{tokens}), não o alcance efetivo de todo o modelo.}
+\label{fig:recall}
+\end{figure}
+
+\textbf{Ablações causais.} No \textit{prompt} ``A capital do Brasil é'' (\textit{token} mais provável: `` Brasília'', $p=0{,}306$), zerar as portas do Engram reduziu a probabilidade para 0,227 (queda relativa de 25,8\%). No \mdl{CinLM-260M}, a mesma ablação causou queda de apenas 4,6\%; o modelo de 260M não usava o multiplicador $3\times$ na taxa do Engram, mas também diferia em escala, dados e otimizador (Seção~\ref{sec:ameacas}). Zerar a atenção global reduziu a probabilidade para 0,210 (queda de 31,4\%). Trata-se de um único \textit{prompt} (Fig.~\ref{fig:ablacao}); o resultado não mede o desempenho médio do modelo.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/ablacao.pdf}
+\caption{Ablação em um único \textit{prompt} factual: probabilidade do \textit{token} `` Brasília'' com o modelo intacto, sem Engram ou sem atenção global. As diferenças não medem o desempenho médio do modelo.}
+\label{fig:ablacao}
+\end{figure}
+
+\textbf{Esparsidade natural.} No \textit{prompt} de auditoria ``A capital do Brasil é'', 73,6\% das ativações $\mathrm{ReLU}^2$ das FFNs eram exatamente zero (média nas 20 camadas de $0{,}5\times(\text{fração\_zero\_fixo}+\text{fração\_zero\_roteados})$), ou seja, a maior parte dos neurônios permanece inativa em cada \textit{token}.
+
+\textbf{Especialização do MoE por modo.} Comparando 56 \textit{tokens} de respostas diretas com 227 \textit{tokens} de \texttt{<think>} no \mdl{CinLM-1B-RSI} (\mdl{scripts/probe\_experts\_by\_mode.py}), todas as 20 camadas apresentaram pelo menos um especialista com ganho descritivo $\Delta p = p_{\text{think}} - p_{\text{direct}} > 0{,}02$ (sem teste formal de significância). Por exemplo, o especialista~2 da camada~0 recebeu 9,47\% das atribuições de roteamento em \texttt{<think>} contra 0,89\% em respostas diretas ($10{,}6\times$); na direção oposta, o especialista~3 da camada~0 recebeu 13,39\% (direto) contra 4,41\% (\texttt{<think>}). Ressalva importante: com \textit{top}-2, 56 \textit{tokens} geram só 112 atribuições, e 0,89\% corresponde a \emph{um único} evento. Além disso, os dois modos diferem no vocabulário, e não apenas no ``modo''.
+
+\subsection{Transplante latente entre arquiteturas e escrita direta no Engram}
+Inspirados no \textit{Plato's Key}~\cite{platoskey2026} e na hipótese da representação platônica~\cite{platonic2024}, testamos se a representação interna de um modelo pode ser traduzida para outro. A origem foi o \mdl{Qwen/Qwen2.5-1.5B} congelado ($d_A=1.536$, denso, 18\,T de \textit{tokens}), e o destino, o \mdl{CinLM-1B-Base} congelado ($d_B=768$, 2\,B de \textit{tokens}). Usamos 120 \textit{prompts} factuais em PT-BR (90 para calibração e 30 para teste). A intuição é a de dois mapas com sistemas de coordenadas diferentes: pontos semanticamente próximos podem ocupar posições distintas, e uma transformação linear tenta alinhá-los. Após centralizar ($\boldsymbol{\mu}_A,\boldsymbol{\mu}_B$) e projetar os estados nas $k=64$ componentes principais ($\mathbf{P}_A,\mathbf{P}_B$), ajustamos uma rotação de Procrustes ortogonal~\cite{schonemann1966},
+\begin{equation}
+  \mathbf{R}^\star=\arg\min_{\mathbf{R}^\top\mathbf{R}=\mathbf{I}}\|\mathbf{Z}_A\mathbf{R}-\mathbf{Z}_B\|_F,
+\end{equation}
+e reconstruímos o vetor traduzido no espaço de 768 dimensões do receptor com reescala global de norma $s=\|\mathbf{Z}_B\|_F/\|\mathbf{Z}_A\|_F$: $\hat{\mathbf{z}}_B=\boldsymbol{\mu}_B + s\,(\mathbf{z}_A-\boldsymbol{\mu}_A)\mathbf{P}_A\mathbf{R}^\star\mathbf{P}_B^\top$ (sem preservar o complemento ortogonal original do CinLM). No teste, substituímos o estado residual do último \textit{token} do CinLM por $\hat{\mathbf{z}}_B$ (Fig.~\ref{fig:plato}).
+
+% ---------------- FIGURA 7: pipeline do transplante ----------------
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figs/plato.pdf}
+\caption{(A) Alinhamento latente por PCA e Procrustes. (B) Acertos em 30 fatos, incluindo controles. $^{\ast}$A escrita no Engram editou três fatos do próprio teste e não mede generalização.}
+\label{fig:plato}
+\end{figure}
+
+Como mostra a Tabela~\ref{tab:plato}, injetar estados traduzidos da camada~12 do Qwen na camada~5 do CinLM elevou o acerto de 33,3\% (10/30) para 43,3\% (13/30), igual ao próprio doador. Os controles colapsaram: rotação ortogonal aleatória (Haar), 3,3\% (1/30); vetores de fatos trocados entre si, 10,0\% (3/30). A inspeção qualitativa, porém, muda a interpretação. Nos 4 fatos que o CinLM claramente desconhecia, a recuperação foi 0/4. Nos 3 ganhos (\textit{Amsterdã}, \textit{Berlim}, \textit{Pequim}), o CinLM original já produzia a entidade depois de um prefixo prolixo (por exemplo, ``a cidade de Berlim,''); o transplante apenas fez o modelo ir direto à resposta. Em outras palavras, o transplante \emph{organizou} a resposta, mas não \emph{acrescentou} conhecimento. Com 3 ganhos e nenhuma perda, um teste de McNemar exato dá $p=0{,}25$.
+
+Por fim, testamos escrever diretamente na memória Engram, sem retropropagação. Para aqueles 3 fatos, calculamos a diferença residual $\Delta\mathbf{h}_i=\beta(\hat{\mathbf{z}}_i-\mathbf{h}_i)$ ($\beta=0{,}75$) na camada Engram~7 e obtivemos $\Delta\mathbf{e}_i=\mathbf{W}_v^{+}\big(\Delta\mathbf{h}_i/\max(\alpha_t,0{,}25)\big)\in\mathbb{R}^{512}$. O vetor $\Delta\mathbf{e}_i$ é dividido em 8 fatias contíguas de $d_e=64$ dimensões e somado \textit{in-place} à linha correspondente ao compartimento de \textit{hash} do último \textit{token} em cada uma das 8 tabelas da camada~7. Sem o doador, o acerto do CinLM foi de 10/30 para 11/30. Como os 3 fatos editados pertencem ao conjunto de teste, esse número mede o \emph{sucesso de edição} (1 de 3 fatos gravados), e não generalização. A fórmula também ignora o ramo convolucional do Engram.
 
 \begin{table}[t]
 \centering
-\footnotesize
-\caption{Plato's Key Transplantation (\texttt{Qwen2.5-1.5B} L12 $\rightarrow$ \texttt{CinLM-1B} L5) and Closed-Form Engram Write (30 Held-Out PT-BR Facts)}
+\caption{Transplante \mdl{Qwen2.5-1.5B} L12 $\rightarrow$ \mdl{CinLM-1B} L5 e escrita direta no Engram (30 fatos de teste)}
 \label{tab:plato}
+\footnotesize
+\begin{adjustbox}{max width=\columnwidth}
 \begin{tabular}{@{}lcc@{}}
 \toprule
-\textbf{Condition} & \textbf{Hits / 30} & \textbf{Accuracy (\%)} \\
+\textbf{Condição} & \textbf{Acertos / 30} & \textbf{Acerto (\%)} \\
 \midrule
-Donor (\texttt{Qwen2.5-1.5B}, 12 tok greedy) & 13 / 30 & 43.3 \\
-Recipient baseline (\texttt{CinLM-1B-Base}) & 10 / 30 & 33.3 \\
-\textbf{PCA-Procrustes transplant ($k=64$)} & \textbf{13 / 30} & \textbf{43.3} \\
-Control: Haar-random orthogonal map & 1 / 30 & 3.3 \\
-Control: Shuffled donor fact vectors & 3 / 30 & 10.0 \\
+Doador (\mdl{Qwen2.5-1.5B}) & 13 / 30 & 43,3 \\
+Receptor original (\mdl{CinLM-1B-Base}) & 10 / 30 & 33,3 \\
+\textbf{Transplante PCA-Procrustes ($k=64$)} & \textbf{13 / 30} & \textbf{43,3} \\
+Controle: rotação ortogonal aleatória & 1 / 30 & 3,3 \\
+Controle: vetores de fatos trocados & 3 / 30 & 10,0 \\
 \midrule
-\textbf{Closed-form Engram write (no donor)} & \textbf{11 / 30} & \textbf{36.7} \\
+Escrita direta no Engram (sem doador)$^{\ast}$ & 11 / 30 & 36,7 \\
 \bottomrule
+\multicolumn{3}{@{}p{0.95\columnwidth}@{}}{\scriptsize Doador: geração gulosa de 12 \textit{tokens}. $^{\ast}$Os 3 fatos escritos fazem parte do teste; o resultado mede sucesso de edição, não generalização.}
 \end{tabular}
+\end{adjustbox}
 \end{table}
 
-\section{Threats to Validity and Limitations}
+% =====================================================================
+\section{Ameaças à validade e limitações}
+\label{sec:ameacas}
+% =====================================================================
 \begin{enumerate}
-    \item \textbf{Small Evaluation Corpus and Contamination Risk:} Table~\ref{tab:bpb_wiki} spans six long Wikipedia articles (203.95~KB) from 2023; training-data overlap cannot be ruled out for CinLM or any baseline. No bootstrap confidence intervals or multi-seed training runs were computed.
-    \item \textbf{Confounded Architectural Attribution:} Between \texttt{CinLM-260M} and \texttt{CinLM-1B}, parameter scale, data mixture, Muon, MTP, and Engram LR multiplier changed simultaneously. Isolated iso-active ablations were not executed at 1B scale.
-    \item \textbf{In-Family RSI Evaluation:} Although the 40 RSI evaluation tasks use unseen entities, numbers, and seeds, they share the four structural templates of the RSI training generator. Thus Table~\ref{tab:rsi} measures verifiable task-family adaptation and anti-repetition rather than broad general reasoning.
-    \item \textbf{Unoptimized Sparse Runtime:} Reference PyTorch MoE execution is $4.7\times$ slower than dense \texttt{Tucano-1b1} during prefill evaluation; structural sparsity did not translate to wall-clock speedup.
-    \item \textbf{Limited Engram Write Scale and Single-Probe Ablations:} Closed-form Engram writing was tested on $n=3$ facts without paraphrase generalization or collateral BPB measurement; causal DLA ablations were run on a single canonical prompt rather than a large factual set.
+  \item \textbf{Corpus de avaliação pequeno e risco de contaminação.} A Tabela~\ref{tab:bpb_wiki} cobre só seis artigos longos (204\,KB) de um \textit{dump} de 2023. Não se pode descartar que esses textos tenham aparecido no treino do CinLM ou dos demais modelos.
+  \item \textbf{Amostras pequenas e sobreposição de intervalos de confiança.} Não houve repetições de treino com sementes diferentes nem \textit{bootstrap} no BPB. No teste de 40 tarefas, o intervalo de 95\% tem cerca de $\pm15$ pontos percentuais, e os intervalos do CinLM (65,0\%) e do Qwen (47,5\%) se sobrepõem.
+  \item \textbf{Atribuição confundida.} Entre o 260M e o 1B mudaram ao mesmo tempo a escala, os dados, o otimizador (Muon), o MTP e o multiplicador do Engram. Entre as execuções~A e~B mudaram o \textit{replay}, a taxa de aprendizado e a calculadora. A comparação ``com e sem calculadora'' também trocou a semente. Não foram executadas ablações isoladas com igual número de parâmetros ativos na escala de 1B.
+  \item \textbf{Avaliação dentro da mesma família e assimetria de ferramenta.} As 40 tarefas de teste usam entidades, números e sementes novos, mas seguem os mesmos quatro moldes do gerador de treino. A Tabela~\ref{tab:rsi} mede adaptação a essas famílias, não raciocínio geral. Além disso, o \mdl{Qwen2.5-0.5B-Instruct} não foi treinado nesses moldes e, embora tenha recebido exatamente os mesmos 40 \textit{prompts}, foi avaliado \emph{sem} execução externa de \texttt{<calc>}.
+  \item \textbf{Interpretabilidade com poucos exemplos.} A recordação usa $n=4$ pares por distância; as ablações e a esparsidade usam um único \textit{prompt}; as porcentagens de roteamento se apoiam em contagens de um dígito (56 \textit{tokens} diretos).
+  \item \textbf{Escrita no Engram em escala mínima.} Foram editados só $n=3$ fatos, todos do conjunto de teste, sem testar paráfrases nem medir efeitos colaterais no BPB. Como as entradas são compartilhadas por \textit{hash}, a edição pode afetar outros contextos.
+  \item \textbf{Execução esparsa não otimizada.} A implementação de referência do MoE é $4{,}7\times$ mais lenta que o \mdl{Tucano-1b1} denso na avaliação; a esparsidade estrutural não se traduziu em ganho de tempo real.
 \end{enumerate}
 
-\section{Conclusion}
-We built and pretrained \texttt{CinLM-1B-A200M} (1.008B total / 204M active parameters) from scratch on 2.00B tokens, achieving 0.8380 BPB on a zero-truncation sliding-window Portuguese Wikipedia benchmark---outperforming \texttt{Qwen3-0.6B-Base} (0.8961) and \texttt{Qwen2.5-0.5B} (0.9258) while trailing \texttt{Tucano-160m} (0.8113) by 3.3\%. Across completed post-training and mechanistic audits, we empirically demonstrated: (i) verifiable neuro-symbolic SimPO with replay anchors and \texttt{<calc>} AST execution raises held-out task Pass@1 from 7.5\% to 65.0\% (72.5\% peak) with 0.0\% repetition at $+2.38\%$ BPB cost over SFT; (ii) global attention supports 75--100\% associative recall up to $5\times$ the SWA window, while Engram and global attention exert $-25.8\%$ and $-31.4\%$ causal probability drops on factual recall; (iii) all 20 MoE layers develop mode-specific routing between \texttt{direct} and \texttt{<think>} spans (up to $10.6\times$ lift); and (iv) linear PCA-Procrustes alignment transfers factual states from \texttt{Qwen2.5-1.5B} into \texttt{CinLM-1B} ($33.3\% \rightarrow 43.3\%$ vs.\ 3.3--10.0\% controls), with closed-form Engram table writing yielding $33.3\% \rightarrow 36.7\%$ standalone improvement without backpropagation.
+% =====================================================================
+\section{Conclusão}
+% =====================================================================
+Construímos e pré-treinamos do zero o \mdl{CinLM-1B-A200M} (1,01\,B de parâmetros totais e 204\,M ativos) com 2,0\,B de \textit{tokens} em uma única GPU. Em avaliação sem truncamento na Wikipédia em português, o modelo atinge 0,838 BPB, à frente do \mdl{Qwen3-0.6B-Base} (0,896) e do \mdl{Qwen2.5-0.5B} (0,926), e 3,3\% atrás do \mdl{Tucano-160m} (0,811). Os experimentos de pós-treino e interpretabilidade executados demonstram que: (i) pós-treino verificado por regras, com \textit{replay} e calculadora AST, eleva o Pass@1 dentro da família de tarefas de 7,5\% para 65,0\% (pico de 72,5\% sem \textit{replay}), sem repetição, ao custo de 2,4\% em BPB sobre o SFT; (ii) o modelo recupera associações contrafactuais a até 1.280 \textit{tokens} ($n=4$ pares/distância), apresenta 73,6\% de zeros exatos em $\mathrm{ReLU}^2$, e zerar o Engram ou a atenção global reduz a probabilidade de uma resposta factual em 25,8\% e 31,4\%; (iii) o roteamento do MoE difere entre respostas diretas e blocos \texttt{<think>} em todas as 20 camadas; e (iv) um mapa linear PCA-Procrustes transfere estados do \mdl{Qwen2.5-1.5B} para o CinLM (10/30 $\rightarrow$ 13/30 vs.\ controles 1/30 e 3/30), mas os ganhos observados refletem respostas mais diretas e não demonstram aquisição de conhecimento novo, enquanto a escrita fechada no Engram elevou o acerto isolado de 10/30 para 11/30.
 
-\begin{thebibliography}{10}
+\section*{Disponibilidade}
+Código-fonte, configurações, testes unitários e scripts de avaliação e geração das figuras estão disponíveis em \url{https://github.com/Jshebb/CinLM} (revisão \texttt{56feabf}).
+
+% =====================================================================
+\IEEEtriggeratref{16}
+\begin{thebibliography}{99}
+\bibitem{vaswani2017}
+A.~Vaswani \emph{et~al.}, ``Attention is all you need,'' in \emph{Proc.\ NeurIPS}, 2017, arXiv:1706.03762.
+
 \bibitem{longformer2020}
-I.~Beltagy, M.~E. Peters, and A.~Cohan, ``Longformer: The Long-Document Transformer,'' \emph{arXiv:2004.05150}, 2020.
+I.~Beltagy, M.~E. Peters, and A.~Cohan, ``Longformer: The long-document transformer,'' arXiv:2004.05150, 2020.
+
+\bibitem{gqa2023}
+J.~Ainslie \emph{et~al.}, ``GQA: Training generalized multi-query transformer models from multi-head checkpoints,'' in \emph{Proc.\ EMNLP}, 2023, arXiv:2305.13245.
+
+\bibitem{gemma2}
+Gemma Team, ``Gemma 2: Improving open language models at a practical size,'' arXiv:2408.00118, 2024.
 
 \bibitem{engram2026}
-X.~Cheng \emph{et~al.}, ``Conditional Memory via Scalable Lookup: A New Axis of Sparsity for Large Language Models,'' \emph{arXiv:2601.07372}, 2026.
+X.~Cheng \emph{et~al.}, ``Conditional memory via scalable lookup: A new axis of sparsity for large language models,'' arXiv:2601.07372, 2026.
 
 \bibitem{shazeer2017}
-N.~Shazeer \emph{et~al.}, ``Outrageously Large Neural Networks: The Sparsely-Gated Mixture-of-Experts Layer,'' \emph{arXiv:1701.06538}, 2017.
+N.~Shazeer \emph{et~al.}, ``Outrageously large neural networks: The sparsely-gated mixture-of-experts layer,'' in \emph{Proc.\ ICLR}, 2017, arXiv:1701.06538.
+
+\bibitem{deepseekmoe2024}
+D.~Dai \emph{et~al.}, ``DeepSeekMoE: Towards ultimate expert specialization in mixture-of-experts language models,'' arXiv:2401.06066, 2024.
+
+\bibitem{elhage2021}
+N.~Elhage \emph{et~al.}, ``A mathematical framework for transformer circuits,'' \emph{Transformer Circuits Thread}, 2021. [Online]. Available: \url{https://transformer-circuits.pub/2021/framework/}
+
+\bibitem{sennrich2016}
+R.~Sennrich, B.~Haddow, and A.~Birch, ``Neural machine translation of rare words with subword units,'' in \emph{Proc.\ ACL}, 2016, arXiv:1508.07909.
+
+\bibitem{press2017}
+O.~Press and L.~Wolf, ``Using the output embedding to improve language models,'' in \emph{Proc.\ EACL}, 2017, arXiv:1608.05859.
+
+\bibitem{rmsnorm2019}
+B.~Zhang and R.~Sennrich, ``Root mean square layer normalization,'' in \emph{Proc.\ NeurIPS}, 2019, arXiv:1910.07467.
+
+\bibitem{rope2021}
+J.~Su \emph{et~al.}, ``RoFormer: Enhanced transformer with rotary position embedding,'' arXiv:2104.09864, 2021.
+
+\bibitem{qknorm2020}
+A.~Henry \emph{et~al.}, ``Query-key normalization for transformers,'' in \emph{Findings of EMNLP}, 2020, arXiv:2010.04245.
+
+\bibitem{primer2021}
+D.~R. So \emph{et~al.}, ``Primer: Searching for efficient transformers for language modeling,'' in \emph{Proc.\ NeurIPS}, 2021, arXiv:2109.08668.
+
+\bibitem{lossfree2024}
+L.~Wang, H.~Gao, C.~Zhao, X.~Sun, and D.~Dai, ``Auxiliary-loss-free load balancing strategy for mixture-of-experts,'' arXiv:2408.15664, 2024.
+
+\bibitem{deepseekv3}
+DeepSeek-AI, ``DeepSeek-V3 technical report,'' arXiv:2412.19437, 2024.
+
+\bibitem{fineweb2024}
+G.~Penedo \emph{et~al.}, ``The FineWeb datasets: Decanting the web for the finest text data at scale,'' arXiv:2406.17557, 2024.
+
+\bibitem{muonblog2024}
+K.~Jordan \emph{et~al.}, ``Muon: An optimizer for hidden layers in neural networks,'' 2024. [Online]. Available: \url{https://kellerjordan.github.io/posts/muon/}
 
 \bibitem{muon2025}
-J.~Liu \emph{et~al.}, ``Muon is Scalable for LLM Training,'' \emph{arXiv:2502.16982}, 2025.
+J.~Liu \emph{et~al.}, ``Muon is scalable for LLM training,'' arXiv:2502.16982, 2025.
+
+\bibitem{minicpm2024}
+S.~Hu \emph{et~al.}, ``MiniCPM: Unveiling the potential of small language models with scalable training strategies,'' arXiv:2404.06395, 2024.
+
+\bibitem{mtp2024}
+F.~Gloeckle \emph{et~al.}, ``Better \& faster large language models via multi-token prediction,'' in \emph{Proc.\ ICML}, 2024, arXiv:2404.19737.
+
+\bibitem{ifeval2023}
+J.~Zhou \emph{et~al.}, ``Instruction-following evaluation for large language models,'' arXiv:2311.07911, 2023.
 
 \bibitem{simpo2024}
-Y.~Meng, M.~Xia, and D.~Chen, ``SimPO: Simple Preference Optimization with a Reference-Free Reward,'' \emph{arXiv:2405.14734}, 2024.
+Y.~Meng, M.~Xia, and D.~Chen, ``SimPO: Simple preference optimization with a reference-free reward,'' in \emph{Proc.\ NeurIPS}, 2024, arXiv:2405.14734.
 
 \bibitem{tucano2025}
-N.~K. Corr\^ea \emph{et~al.}, ``Tucano: Advancing Neural Text Generation for Portuguese,'' \emph{arXiv:2411.07854}, 2025.
+N.~K. Corr\^ea \emph{et~al.}, ``Tucano: Advancing neural text generation for Portuguese,'' arXiv:2411.07854, 2024.
 
 \bibitem{qwen32025}
-Qwen Team, ``Qwen3 Technical Report,'' \emph{arXiv:2505.09388}, 2025.
+Qwen Team, ``Qwen3 technical report,'' arXiv:2505.09388, 2025.
 
 \bibitem{qwen252024}
-Qwen Team, ``Qwen2.5 Technical Report,'' \emph{arXiv:2412.15115}, 2024.
+Qwen Team, ``Qwen2.5 technical report,'' arXiv:2412.15115, 2024.
+
+\bibitem{smollm2}
+L.~B. Allal \emph{et~al.}, ``SmolLM2: When smol goes big -- Data-centric training of a small language model,'' arXiv:2502.02737, 2025.
+
+\bibitem{olsson2022}
+C.~Olsson \emph{et~al.}, ``In-context learning and induction heads,'' arXiv:2209.11895, 2022.
+
+\bibitem{schonemann1966}
+P.~H. Sch\"onemann, ``A generalized solution of the orthogonal Procrustes problem,'' \emph{Psychometrika}, vol.~31, no.~1, pp.~1--10, 1966.
 
 \bibitem{platoskey2026}
-Hazy Research, ``Plato's Key,'' Stanford University Technical Blog, Nov.\ 2026. [Online]. Available: \url{https://hazyresearch.stanford.edu/blog/2026-11-25-platos-key}
+V.~Cheng, J.~Liu, M.~Yau, and C.~R\'e, ``Plato's Key,'' Hazy Research, Stanford University Technical Blog, Nov.\ 25, 2026. [Online]. Available: \url{https://hazyresearch.stanford.edu/blog/2026-11-25-platos-key}
 
 \bibitem{platonic2024}
-M.~Huh, B.~Cheung, T.~Wang, and P.~Isola, ``The Platonic Representation Hypothesis,'' \emph{arXiv:2405.07987}, 2024.
+M.~Huh, B.~Cheung, T.~Wang, and P.~Isola, ``The platonic representation hypothesis,'' in \emph{Proc.\ ICML}, 2024, arXiv:2405.07987.
 \end{thebibliography}
 
 \end{document}
