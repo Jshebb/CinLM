@@ -589,15 +589,15 @@ def main() -> None:
 
     history: Dict[str, Any] = {"hf_baselines": [], "rounds": []}
     for hf_id in args.hf_model:
-        print(f"[RSI Bench] Evaluating HF Frontier baseline: {hf_id} on {len(eval_tasks)} PT-BR tasks ...")
+        print(f"[RSI Bench] Evaluating HF Frontier baseline: {hf_id} on {len(eval_tasks)} PT-BR tasks ...", flush=True)
         hf_res = eval_hf_suite(hf_id, eval_tasks, device)
         history["hf_baselines"].append(hf_res)
-        print(f"  {hf_id}: Pass@1={hf_res['overall_pass1']*100:.1f}% | {hf_res['by_category']} | rep={hf_res['repetition_rate']*100:.1f}%")
+        print(f"  {hf_id}: Pass@1={hf_res['overall_pass1']*100:.1f}% | {hf_res['by_category']} | rep={hf_res['repetition_rate']*100:.1f}%", flush=True)
 
-    print(f"[RSI Bench] Evaluating Round 0 (initial checkpoint) on {len(eval_tasks)} held-out PT-BR tasks ...")
+    print(f"[RSI Bench] Evaluating Round 0 (initial checkpoint) on {len(eval_tasks)} held-out PT-BR tasks ...", flush=True)
     r0 = eval_cinlm_suite(model, tok, eval_tasks, device)
     history["rounds"].append({"round": 0, "eval": r0})
-    print(f"  Round 0: Pass@1={r0['overall_pass1']*100:.1f}% | {r0['by_category']} | rep={r0['repetition_rate']*100:.1f}%")
+    print(f"  Round 0: Pass@1={r0['overall_pass1']*100:.1f}% | {r0['by_category']} | rep={r0['repetition_rate']*100:.1f}%", flush=True)
 
     if args.eval_only:
         (out_dir / "rsi_report.json").write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -634,7 +634,8 @@ def main() -> None:
 
         print(
             f"[RSI Round {rd}] Harvested {len(pairs)} on-policy pairs "
-            f"(self_discovered={self_discovered}, guided={guided}) in {time.perf_counter() - t_start:.1f}s"
+            f"(self_discovered={self_discovered}, guided={guided}) in {time.perf_counter() - t_start:.1f}s",
+            flush=True,
         )
 
         # On-policy SimPO + NLL anchor update
@@ -691,23 +692,25 @@ def main() -> None:
         history["rounds"].append(round_rec)
         print(
             f"  Round {rd} Eval: Pass@1={ev['overall_pass1']*100:.1f}% | {ev['by_category']} | "
-            f"rep={ev['repetition_rate']*100:.1f}% | margin={round_rec['mean_margin']:.3f}"
+            f"rep={ev['repetition_rate']*100:.1f}% | margin={round_rec['mean_margin']:.3f}",
+            flush=True,
         )
 
+        # Save weights-only (~4 GB instead of ~12 GB) for fast Google Drive saves
         payload = {
             "config": asdict(model.config),
             "model": model.state_dict(),
-            "optimizer": optimizer.state_dict(),
             "step": meta["step"] + rd,
             "tokens_seen": meta["tokens_seen"],
             "stage": f"rsi_round_{rd}",
         }
         snap = out_dir / f"rsi_round_{rd}.pt"
+        torch.save(payload, snap)
         tmp = out_dir / "rsi_latest.pt.tmp"
         torch.save(payload, tmp)
         os.replace(tmp, out_dir / "rsi_latest.pt")
-        torch.save(payload, snap)
         (out_dir / "rsi_report.json").write_text(json.dumps(history, ensure_ascii=False, indent=2), encoding="utf-8")
+        print(f"  [RSI Round {rd}] Saved weights-only checkpoint: {snap}", flush=True)
 
     print(f"\n[RSI Done] Full report saved to: {out_dir / 'rsi_report.json'}")
 
