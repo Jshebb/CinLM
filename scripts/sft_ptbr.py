@@ -221,20 +221,24 @@ def main() -> None:
             t0 = time.perf_counter()
 
         if (step + 1) % args.save_every == 0 or (step + 1) == args.max_steps:
-            payload = {
+            print(f"[CinLM SFT] Saving checkpoint at step {step + 1} ...", flush=True)
+            weights_payload = {
                 "config": asdict(cfg),
                 "model": model.state_dict(),
-                "optimizer": optimizer.state_dict(),
                 "step": step,
                 "tokens_seen": tokens_seen,
                 "stage": "sft_ptbr",
             }
+            full_payload = {**weights_payload, "optimizer": optimizer.state_dict()}
+
+            # Save resumable full state (model + optimizer) ONLY to sft_latest.pt
             tmp_path = out_dir / "sft_latest.pt.tmp"
-            torch.save(payload, tmp_path)
+            torch.save(full_payload, tmp_path)
             os.replace(tmp_path, sft_latest)
 
+            # Save milestone snapshots weights-only (~4 GB instead of ~12 GB) to avoid Drive FUSE stalls
             ckpt_path = out_dir / f"sft_step_{step + 1}.pt"
-            torch.save(payload, ckpt_path)
+            torch.save(weights_payload, ckpt_path)
             if args.keep_checkpoints > 0:
                 numbered = sorted(
                     out_dir.glob("sft_step_*.pt"),
@@ -242,7 +246,7 @@ def main() -> None:
                 )
                 for old in numbered[: -args.keep_checkpoints]:
                     old.unlink(missing_ok=True)
-            print(f"[CinLM SFT] Saved checkpoint: {ckpt_path}")
+            print(f"[CinLM SFT] Saved checkpoint: {ckpt_path}", flush=True)
             t0 = time.perf_counter()
 
 
