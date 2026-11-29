@@ -295,7 +295,7 @@ def extract_hf_donor_residuals(
         # hidden_states[0] is embedding; hidden_states[1..L] are post-layer residuals
         for l_idx in range(n_layers):
             per_layer[l_idx].append(out.hidden_states[l_idx + 1][0, -1].float().cpu())
-        gen = model.generate(**inputs, max_new_tokens=5, do_sample=False, pad_token_id=tok.eos_token_id)
+        gen = model.generate(**inputs, max_new_tokens=12, do_sample=False, pad_token_id=tok.eos_token_id)
         donor_gens.append(tok.decode(gen[0, inputs["input_ids"].shape[1] :], skip_special_tokens=True).strip())
 
     del model
@@ -432,20 +432,29 @@ def main() -> None:
             align = fit_pca_procrustes(donor_res[dl][:n_cal], rec_res[rl][:n_cal], k=args.pca_k)
             hits, gens = eval_transplant_pair(cinlm, tok, test_facts, donor_res[dl][n_cal:], align, rl, device)
             acc = sum(hits) / max(1, len(hits))
-            # Dark memories / recovered misses: baseline failed, donor succeeded, transplant succeeded
+            # Track both strict donor-matched recovery and all baseline misses recovered by transplant
             recoverable = [i for i in range(len(test_facts)) if (not base_test_hits[i]) and donor_test_hits[i]]
-            recovered = [i for i in recoverable if hits[i]]
-            rec_rate = len(recovered) / max(1, len(recoverable))
+            recovered_strict = [i for i in recoverable if hits[i]]
+            recovered_any = [i for i in range(len(test_facts)) if (not base_test_hits[i]) and hits[i]]
+            rec_rate = len(recovered_strict) / max(1, len(recoverable))
             entry = {
                 "donor_layer": dl,
                 "recipient_layer": rl,
                 "transplant_acc": round(acc, 4),
-                "recovered_misses": f"{len(recovered)}/{len(recoverable)}",
+                "recovered_misses_strict": f"{len(recovered_strict)}/{len(recoverable)}",
+                "recovered_misses_any": len(recovered_any),
                 "dark_recovery_rate": round(rec_rate, 4),
             }
             sweep_results.append(entry)
-            if acc > best["acc"]:
-                best = {**entry, "acc": acc, "align": align, "hits": hits, "gens": gens, "recovered_idx": recovered}
+            if acc > best["acc"] or (acc == best["acc"] and len(recovered_any) > len(best.get("recovered_idx", []))):
+                best = {
+                    **entry,
+                    "acc": acc,
+                    "align": align,
+                    "hits": hits,
+                    "gens": gens,
+                    "recovered_idx": recovered_any,
+                }
 
     # Run the two mandatory scientific controls on the best layer pair
     dl_best, rl_best = best["donor_layer"], best["recipient_layer"]
@@ -466,7 +475,8 @@ def main() -> None:
         "cinlm_baseline_acc": round(sum(base_test_hits) / len(test_facts), 4),
         "best_pair": {"donor_layer": dl_best, "recipient_layer": rl_best},
         "transplant_acc": best["transplant_acc"],
-        "recovered_misses": best["recovered_misses"],
+        "recovered_misses_strict": best["recovered_misses_strict"],
+        "recovered_misses_any": best["recovered_misses_any"],
         "dark_recovery_rate": best["dark_recovery_rate"],
         "control_random_ortho_acc": round(sum(rand_hits) / len(test_facts), 4),
         "control_shuffled_fact_acc": round(sum(shuf_hits) / len(test_facts), 4),
@@ -474,6 +484,7 @@ def main() -> None:
             {
                 "prompt": test_facts[i][0],
                 "target": test_facts[i][1],
+                "donor_gen": donor_gens[n_cal + i],
                 "cinlm_before": base_gens[n_cal + i],
                 "cinlm_after_transplant": best["gens"][i],
             }
