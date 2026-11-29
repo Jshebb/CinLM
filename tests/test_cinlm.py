@@ -523,3 +523,27 @@ def test_rsi_verifiers_and_platos_key_procrustes() -> None:
     after_w = model.layers[eng_layer].engram.tables[0].weight.detach()
     assert n_written == 1
     assert (after_w - before_w).abs().max().item() > 1e-5
+
+    # Verify left-padded batched generate() matches unpadded B=1 generate()
+    p_short = torch.tensor([[7, 11, 13, 17, 19]], dtype=torch.long)
+    p_long = torch.tensor([[3, 5, 7, 11, 13, 17, 19, 23]], dtype=torch.long)
+    p_batched = torch.tensor(
+        [
+            [0, 0, 0, 7, 11, 13, 17, 19],
+            [3, 5, 7, 11, 13, 17, 19, 23],
+        ],
+        dtype=torch.long,
+    )
+    mask_batched = torch.tensor(
+        [
+            [False, False, False, True, True, True, True, True],
+            [True, True, True, True, True, True, True, True],
+        ],
+        dtype=torch.bool,
+    )
+    with torch.no_grad():
+        g_short = model.generate(p_short, max_new_tokens=4, temperature=0.0)[:, 5:]
+        g_long = model.generate(p_long, max_new_tokens=4, temperature=0.0)[:, 8:]
+        g_batch = model.generate(p_batched, max_new_tokens=4, temperature=0.0, attention_mask=mask_batched)[:, 8:]
+    assert torch.equal(g_short[0], g_batch[0]), f"Left-padded row 0 mismatch: {g_short[0]} vs {g_batch[0]}"
+    assert torch.equal(g_long[0], g_batch[1]), f"Unpadded row 1 mismatch: {g_long[0]} vs {g_batch[1]}"

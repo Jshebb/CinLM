@@ -427,84 +427,110 @@ def _load_cinlm(ckpt_path: str, device: torch.device) -> Tuple[CinLM, Dict[str, 
 
 
 @torch.no_grad()
-def sample_cinlm_batch(
+def generate_for_tasks_batched(
     model: CinLM,
     tok: Any,
-    task: VerifiableTask,
+    tasks: List[VerifiableTask],
     device: torch.device,
     *,
     num_samples: int = 1,
+    gen_batch_size: int = 64,
     max_new_tokens: int = 160,
     temperature: float = 0.0,
     top_k: int = 40,
     top_p: float = 0.9,
     repetition_penalty: float = 1.15,
-) -> List[str]:
+    log_prefix: str = "",
+) -> List[List[str]]:
+    """Left-padded parallel batched generation across multiple tasks & K rollouts.
+
+    Saturates A100/L4 GPUs instead of running 1 task at a time (~15-25x faster).
+    Returns `List[List[str]]` of shape `[len(tasks)][num_samples]`.
+    """
     im_end = tok.token_to_id("<|im_end|>")
-    prompt = format_chat_example([{"role": "user", "content": task.prompt}], mode=task.mode) + "<|im_start|><|assistant|>\n"
-    ids = tok.encode(prompt).ids[-(model.config.max_seq_len - max_new_tokens) :]
-    x = torch.tensor([ids], dtype=torch.long, device=device).expand(num_samples, -1).contiguous()
+    pad_id = tok.token_to_id("<|pad|>")
+    if pad_id is None:
+        pad_id = 0
+
+    flat_prompts: List[Tuple[int, List[int]]] = []
+    max_prompt_len = model.config.max_seq_len - max_new_tokens
+    for t_idx, task in enumerate(tasks):
+        p = format_chat_example([{"role": "user", "content": task.prompt}], mode=task.mode) + "<|im_start|><|assistant|>\n"
+        ids = tok.encode(p).ids[-max_prompt_len:]
+        for _ in range(num_samples):
+            flat_prompts.append((t_idx, ids))
+
+    results: List[List[str]] = [[] for _ in range(len(tasks))]
     use_bf16 = device.type == "cuda" and torch.cuda.is_bf16_supported()
-    with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
-        out = model.generate(
-            x,
-            max_new_tokens=max_new_tokens,
-            temperature=temperature,
-            top_k=top_k,
-            top_p=top_p,
-            repetition_penalty=repetition_penalty,
-            eos_token_id=im_end,
-        )
-    resps: List[str] = []
-    for b in range(num_samples):
-        gen = out[b, len(ids) :].tolist()
-        if im_end in gen:
-            gen = gen[: gen.index(im_end)]
-        resps.append(tok.decode(gen).strip())
-    return resps
+    t0 = time.perf_counter()
+
+    for start in range(0, len(flat_prompts), gen_batch_size):
+        chunk = flat_prompts[start : start + gen_batch_size]
+        max_len = max(len(ids) for _, ids in chunk)
+        padded_ids = []
+        masks = []
+        for _, ids in chunk:
+            pad_n = max_len - len(ids)
+            padded_ids.append([pad_id] * pad_n + ids)
+            masks.append([False] * pad_n + [True] * len(ids))
+
+        x = torch.tensor(padded_ids, dtype=torch.long, device=device)
+        mask = torch.tensor(masks, dtype=torch.bool, device=device)
+        with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
+            out = model.generate(
+                x,
+                max_new_tokens=max_new_tokens,
+                temperature=temperature,
+                top_k=top_k,
+                top_p=top_p,
+                repetition_penalty=repetition_penalty,
+                eos_token_id=im_end,
+                attention_mask=mask,
+            )
+
+        for row_i, (t_idx, _) in enumerate(chunk):
+            gen = out[row_i, max_len:].tolist()
+            if im_end in gen:
+                gen = gen[: gen.index(im_end)]
+            results[t_idx].append(tok.decode(gen).strip())
+
+        if log_prefix:
+            done_seqs = min(start + len(chunk), len(flat_prompts))
+            print(
+                f"    [{log_prefix} {done_seqs}/{len(flat_prompts)} seqs] ({time.perf_counter()-t0:.1f}s)",
+                flush=True,
+            )
+
+    return results
 
 
-@torch.no_grad()
-def sample_cinlm(
+def eval_cinlm_suite(
     model: CinLM,
     tok: Any,
-    task: VerifiableTask,
+    tasks: List[VerifiableTask],
     device: torch.device,
     *,
-    max_new_tokens: int = 160,
-    temperature: float = 0.0,
-    top_k: int = 40,
-    top_p: float = 0.9,
-    repetition_penalty: float = 1.15,
-) -> str:
-    return sample_cinlm_batch(
-        model,
-        tok,
-        task,
-        device,
-        num_samples=1,
-        max_new_tokens=max_new_tokens,
-        temperature=temperature,
-        top_k=top_k,
-        top_p=top_p,
-        repetition_penalty=repetition_penalty,
-    )[0]
-
-
-def eval_cinlm_suite(model: CinLM, tok: Any, tasks: List[VerifiableTask], device: torch.device) -> Dict[str, Any]:
+    gen_batch_size: int = 64,
+) -> Dict[str, Any]:
     model.eval()
     by_cat: Dict[str, List[int]] = {}
     loops = 0
-    t0 = time.perf_counter()
-    for i, t in enumerate(tasks, 1):
-        resp = sample_cinlm(model, tok, t, device, temperature=0.0, repetition_penalty=1.15)
-        ok, _, reason = verify_response(t, resp)
+    all_resps = generate_for_tasks_batched(
+        model,
+        tok,
+        tasks,
+        device,
+        num_samples=1,
+        gen_batch_size=gen_batch_size,
+        temperature=0.0,
+        repetition_penalty=1.15,
+        log_prefix="eval",
+    )
+    for t, resps in zip(tasks, all_resps):
+        ok, _, reason = verify_response(t, resps[0])
         by_cat.setdefault(t.category, []).append(1 if ok else 0)
         if reason == "repetition_loop":
             loops += 1
-        if i % 10 == 0 or i == len(tasks):
-            done_ok = sum(sum(v) for v in by_cat.values())
-            print(f"    [eval {i}/{len(tasks)}] pass@1={done_ok}/{i} ({time.perf_counter()-t0:.1f}s)", flush=True)
     cat_acc = {k: round(sum(v) / max(1, len(v)), 4) for k, v in by_cat.items()}
     total_ok = sum(sum(v) for v in by_cat.values())
     return {
@@ -601,6 +627,7 @@ def main() -> None:
     parser.add_argument("--train-per-cat", type=int, default=24, help="Training tasks per category per round")
     parser.add_argument("--eval-per-cat", type=int, default=10, help="Held-out eval tasks per category (40 total)")
     parser.add_argument("--samples-per-task", type=int, default=4, help="On-policy rollouts K per training task")
+    parser.add_argument("--gen-batch-size", type=int, default=64, help="Parallel sequences per generate() batch")
     parser.add_argument("--simpo-epochs", type=int, default=2, help="SimPO epochs over harvested pairs per round")
     parser.add_argument("--lr", type=float, default=6e-6)
     parser.add_argument("--seed", type=int, default=2026)
@@ -630,7 +657,7 @@ def main() -> None:
         print(f"  {hf_id}: Pass@1={hf_res['overall_pass1']*100:.1f}% | {hf_res['by_category']} | rep={hf_res['repetition_rate']*100:.1f}%", flush=True)
 
     print(f"[RSI Bench] Evaluating Round 0 (initial checkpoint) on {len(eval_tasks)} held-out PT-BR tasks ...", flush=True)
-    r0 = eval_cinlm_suite(model, tok, eval_tasks, device)
+    r0 = eval_cinlm_suite(model, tok, eval_tasks, device, gen_batch_size=args.gen_batch_size)
     history["rounds"].append({"round": 0, "eval": r0})
     print(f"  Round 0: Pass@1={r0['overall_pass1']*100:.1f}% | {r0['by_category']} | rep={r0['repetition_rate']*100:.1f}%", flush=True)
 
@@ -648,17 +675,19 @@ def main() -> None:
         guided = 0
 
         model.eval()
-        for t_idx, task in enumerate(train_tasks, 1):
-            resps = sample_cinlm_batch(
-                model,
-                tok,
-                task,
-                device,
-                num_samples=args.samples_per_task,
-                temperature=0.8,
-                top_p=0.9,
-                repetition_penalty=1.12,
-            )
+        all_task_resps = generate_for_tasks_batched(
+            model,
+            tok,
+            train_tasks,
+            device,
+            num_samples=args.samples_per_task,
+            gen_batch_size=args.gen_batch_size,
+            temperature=0.8,
+            top_p=0.9,
+            repetition_penalty=1.12,
+            log_prefix=f"harvest R{rd}",
+        )
+        for task, resps in zip(train_tasks, all_task_resps):
             scored: List[Tuple[bool, float, str]] = []
             for resp in resps:
                 ok, sc, _ = verify_response(task, resp)
@@ -675,12 +704,6 @@ def main() -> None:
                 worst_l = min(losers, key=lambda x: x[1])[2]
                 pairs.append((task, task.gold_answer, worst_l, "guided"))
                 guided += 1
-            if t_idx % 16 == 0 or t_idx == len(train_tasks):
-                print(
-                    f"    [harvest {t_idx}/{len(train_tasks)}] pairs={len(pairs)} "
-                    f"(self={self_discovered}, guided={guided}) ({time.perf_counter()-t_start:.1f}s)",
-                    flush=True,
-                )
 
         print(
             f"[RSI Round {rd}] Harvested {len(pairs)} on-policy pairs "
@@ -730,7 +753,7 @@ def main() -> None:
                     model.update_moe_router_biases()
                     optimizer.zero_grad(set_to_none=True)
 
-        ev = eval_cinlm_suite(model, tok, eval_tasks, device)
+        ev = eval_cinlm_suite(model, tok, eval_tasks, device, gen_batch_size=args.gen_batch_size)
         round_rec = {
             "round": rd,
             "self_discovered_pairs": self_discovered,

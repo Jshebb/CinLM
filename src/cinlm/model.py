@@ -76,6 +76,7 @@ class CinLMBlock(nn.Module):
         intervention: Optional[InterventionSpec] = None,
         capture_telemetry: bool = False,
         skip_engram: bool = False,
+        attention_mask: Optional[torch.Tensor] = None,
     ) -> Tuple[
         torch.Tensor,
         Tuple[torch.Tensor, torch.Tensor],
@@ -118,6 +119,7 @@ class CinLMBlock(nn.Module):
             kv_cache=kv_cache,
             return_attn_weights=capture_telemetry,
             ablate_heads=ablate_heads,
+            attention_mask=attention_mask,
         )
         x = x + attn_out
         if capture_telemetry and layer_tel is not None:
@@ -267,6 +269,7 @@ class CinLM(nn.Module):
         intervention: Optional[InterventionSpec] = None,
         capture_telemetry: bool = False,
         num_loops: Optional[int] = None,
+        attention_mask: Optional[torch.Tensor] = None,
     ) -> Dict[str, Any]:
         bsz, seq_len = input_ids.shape
         start_pos = cache.seq_len if cache is not None else 0
@@ -337,6 +340,7 @@ class CinLM(nn.Module):
                     intervention=intervention,
                     capture_telemetry=record_tel,
                     skip_engram=skip_engram,
+                    attention_mask=attention_mask,
                 )
 
             if use_cache:
@@ -468,12 +472,14 @@ class CinLM(nn.Module):
         think_intervention: Optional[InterventionSpec] = None,
         think_open_ids: Optional[Sequence[int]] = None,
         think_close_ids: Optional[Sequence[int]] = None,
+        attention_mask: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         """Autoregressive generation using exact hybrid KV + Engram cache.
 
         Supports declarative programmable routing via `intervention` (always active) and
         `think_intervention` (dynamically activated ONLY while generating inside
         `<think>...</think>` spans matched by `think_open_ids` / `think_close_ids`).
+        Supports left-padded batched prompts via boolean `attention_mask` `(B, T)`.
         """
         self.eval()
         open_seq = list(think_open_ids) if think_open_ids else []
@@ -489,8 +495,19 @@ class CinLM(nn.Module):
         if open_seq and _ends_with(input_ids, open_seq):
             in_think = True
 
+        cur_mask = (
+            attention_mask.to(device=input_ids.device, dtype=torch.bool)
+            if attention_mask is not None
+            else None
+        )
         active_int = think_intervention if (in_think and think_intervention is not None) else intervention
-        out = self.forward(input_ids, use_cache=True, num_loops=num_loops, intervention=active_int)
+        out = self.forward(
+            input_ids,
+            use_cache=True,
+            num_loops=num_loops,
+            intervention=active_int,
+            attention_mask=cur_mask,
+        )
         cache = out["cache"]
         logits = out["logits"][:, -1, :]
         generated = [input_ids]
@@ -502,7 +519,10 @@ class CinLM(nn.Module):
             if repetition_penalty != 1.0:
                 step_logits = step_logits.clone()
                 for b in range(step_logits.size(0)):
-                    uniq = torch.unique(seen_ids[b])
+                    row_ids = seen_ids[b][cur_mask[b]] if cur_mask is not None else seen_ids[b]
+                    if row_ids.numel() == 0:
+                        continue
+                    uniq = torch.unique(row_ids)
                     scores = step_logits[b, uniq]
                     step_logits[b, uniq] = torch.where(
                         scores > 0, scores / repetition_penalty, scores * repetition_penalty
@@ -528,6 +548,11 @@ class CinLM(nn.Module):
 
             generated.append(next_tok)
             seen_ids = torch.cat([seen_ids, next_tok], dim=1)
+            if cur_mask is not None:
+                cur_mask = torch.cat(
+                    [cur_mask, torch.ones((input_ids.size(0), 1), dtype=torch.bool, device=input_ids.device)],
+                    dim=1,
+                )
             if eos_token_id is not None:
                 finished |= next_tok.squeeze(-1) == eos_token_id
                 if finished.all():
@@ -542,7 +567,12 @@ class CinLM(nn.Module):
 
             active_int = think_intervention if (in_think and think_intervention is not None) else intervention
             out = self.forward(
-                next_tok, cache=cache, use_cache=True, num_loops=num_loops, intervention=active_int
+                next_tok,
+                cache=cache,
+                use_cache=True,
+                num_loops=num_loops,
+                intervention=active_int,
+                attention_mask=cur_mask,
             )
             cache = out["cache"]
             logits = out["logits"][:, -1, :]

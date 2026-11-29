@@ -149,6 +149,7 @@ class HybridAttention(nn.Module):
         kv_cache: Optional[Tuple[torch.Tensor, torch.Tensor]] = None,
         return_attn_weights: bool = False,
         ablate_heads: Optional[Sequence[int]] = None,
+        attention_mask: Optional[torch.Tensor] = None,
     ) -> Tuple[torch.Tensor, Tuple[torch.Tensor, torch.Tensor], Optional[torch.Tensor]]:
         bsz, seq_len, _ = x.shape
 
@@ -178,6 +179,7 @@ class HybridAttention(nn.Module):
         use_flex_swa = (
             _HAS_FLEX_ATTN
             and not return_attn_weights
+            and attention_mask is None
             and not self.is_global
             and self.window_size is not None
             and kv_cache is None
@@ -210,7 +212,7 @@ class HybridAttention(nn.Module):
                 probs = F.softmax(scores, dim=-1)
                 attn_weights_out = probs.detach()
                 y = torch.matmul(probs.to(v_exp.dtype), v_exp)
-            elif self.is_global and kv_cache is None:
+            elif self.is_global and kv_cache is None and attention_mask is None:
                 # Fast path 2: PyTorch FlashAttention / SDPA causal kernel
                 y = F.scaled_dot_product_attention(
                     q,
@@ -221,10 +223,20 @@ class HybridAttention(nn.Module):
                 )
             else:
                 mask = build_hybrid_causal_mask(seq_len, kv_len, start_pos, self.window_size, x.device)
+                if attention_mask is not None:
+                    # attention_mask: (B, kv_len) bool where True = valid token, False = left-pad
+                    kmask = attention_mask[:, :kv_len].to(device=x.device, dtype=torch.bool)
+                    full_mask = mask.unsqueeze(0).unsqueeze(0) & kmask[:, None, None, :]
+                    # Avoid all-False rows (NaN in softmax) at left-padded query positions
+                    all_false = ~full_mask.any(dim=-1, keepdim=True)
+                    full_mask = full_mask | (all_false & mask.unsqueeze(0).unsqueeze(0))
+                else:
+                    full_mask = mask.unsqueeze(0).unsqueeze(0)
+
                 # Use additive float mask on CUDA so memory-efficient SDPA avoids FP32 fallback on Turing (T4)
                 if q.is_cuda and q.dtype in (torch.float16, torch.bfloat16):
-                    attn_bias = torch.zeros((1, 1, seq_len, kv_len), dtype=q.dtype, device=q.device)
-                    attn_bias.masked_fill_(~mask.unsqueeze(0).unsqueeze(0), torch.finfo(q.dtype).min)
+                    attn_bias = torch.zeros(full_mask.shape, dtype=q.dtype, device=q.device)
+                    attn_bias.masked_fill_(~full_mask, torch.finfo(q.dtype).min)
                     y = F.scaled_dot_product_attention(
                         q,
                         k_exp,
@@ -237,7 +249,7 @@ class HybridAttention(nn.Module):
                         q,
                         k_exp,
                         v_exp,
-                        attn_mask=mask.unsqueeze(0).unsqueeze(0),
+                        attn_mask=full_mask,
                         dropout_p=self.dropout if self.training else 0.0,
                     )
 
