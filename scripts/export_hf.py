@@ -57,6 +57,12 @@ class CinLMHFConfig(PretrainedConfig):
         engram_head_dim: int = 64,
         engram_table_sizes=(32771, 32779, 32783, 32789, 32797, 32801, 32803, 32831),
         engram_conv_kernel: int = 4,
+        loop_core_steps: int = 1,
+        loop_start_layer: int = 4,
+        loop_end_layer: int = 12,
+        loop_max_steps: int = 4,
+        mtp_num_heads: int = 0,
+        mtp_loss_weight: float = 0.3,
         init_std: float = 0.02,
         **kwargs,
     ):
@@ -88,6 +94,12 @@ class CinLMHFConfig(PretrainedConfig):
         self.engram_head_dim = engram_head_dim
         self.engram_table_sizes = list(engram_table_sizes)
         self.engram_conv_kernel = engram_conv_kernel
+        self.loop_core_steps = loop_core_steps
+        self.loop_start_layer = loop_start_layer
+        self.loop_end_layer = loop_end_layer
+        self.loop_max_steps = loop_max_steps
+        self.mtp_num_heads = mtp_num_heads
+        self.mtp_loss_weight = mtp_loss_weight
         self.init_std = init_std
 '''
 
@@ -140,6 +152,12 @@ class CinLMForCausalLM(PreTrainedModel):
             engram_head_dim=config.engram_head_dim,
             engram_table_sizes=tuple(config.engram_table_sizes),
             engram_conv_kernel=config.engram_conv_kernel,
+            loop_core_steps=getattr(config, "loop_core_steps", 1),
+            loop_start_layer=getattr(config, "loop_start_layer", 4),
+            loop_end_layer=getattr(config, "loop_end_layer", 12),
+            loop_max_steps=getattr(config, "loop_max_steps", 4),
+            mtp_num_heads=getattr(config, "mtp_num_heads", 0),
+            mtp_loss_weight=getattr(config, "mtp_loss_weight", 0.3),
             init_std=config.init_std,
         )
         self.model = CinLM(core_cfg)
@@ -215,7 +233,7 @@ datasets:
 
 # {repo_id}
 
-**CinLM** is a homemade Portuguese (PT-BR) Small Language Model combining **Hybrid Attention (3:1 SWA + Global)**, **Engram Conditional Memory**, and **Fine-Grained Sparse `ReLU²` MoE** — engineered from day 0 for **high capability per active parameter (~101M active)** and **native mechanistic auditability by Frontier LLMs**.
+**CinLM** is a homemade Portuguese (PT-BR) Small Language Model combining **Hybrid Attention (3:1 SWA + Global)**, **Engram Conditional Memory**, and **Fine-Grained Sparse `ReLU²` MoE** — engineered from day 0 for **high capability per active parameter (~{est['active_per_token']/1e6:.0f}M active)** and **native mechanistic auditability by Frontier LLMs**.
 
 ## Architecture Summary
 - **Total parameters:** {est['total']:,} ({est['total']/1e6:.2f}M)
@@ -277,11 +295,16 @@ def main() -> None:
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Prefix keys with `model.` to match CinLMForCausalLM wrapper and drop tied lm_head duplicate
+    # Strip training-only MTP auxiliary heads for clean zero-overhead inference export
+    cfg.mtp_num_heads = 0
+
+    # Prefix keys with `model.` to match CinLMForCausalLM wrapper and drop tied lm_head / training-only MTP keys
     raw_sd = ckpt["model"]
     hf_sd: Dict[str, torch.Tensor] = {}
     for k, v in raw_sd.items():
         if cfg.tie_word_embeddings and k == "lm_head.weight":
+            continue
+        if k.startswith("mtp_"):
             continue
         if v.is_floating_point():
             hf_sd[f"model.{k}"] = v.detach().to(dtype=target_dtype).contiguous()

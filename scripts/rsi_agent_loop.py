@@ -685,6 +685,8 @@ def main() -> None:
     parser.add_argument("--gen-batch-size", type=int, default=64, help="Parallel sequences per generate() batch")
     parser.add_argument("--execute-calc-tool", action="store_true", help="Execute <calc>...</calc> via Python AST REPL during generation")
     parser.add_argument("--simpo-epochs", type=int, default=2, help="SimPO epochs over harvested pairs per round")
+    parser.add_argument("--sft-weight", type=float, default=0.3, help="NLL anchor weight on chosen responses")
+    parser.add_argument("--replay-anchors", action="store_true", help="Keep SFT anchor examples from mastered categories to prevent forgetting")
     parser.add_argument("--lr", type=float, default=6e-6)
     parser.add_argument("--seed", type=int, default=2026)
     parser.add_argument("--out-dir", default="runs/cinlm_rsi")
@@ -731,6 +733,7 @@ def main() -> None:
         t_start = time.perf_counter()
         train_tasks = generate_task_suite(seed=args.seed + rd * 137, n_per_category=args.train_per_cat)
         pairs: List[Tuple[VerifiableTask, str, str, str]] = []
+        replay_anchors: List[Tuple[VerifiableTask, str]] = []
         self_discovered = 0
         guided = 0
 
@@ -765,14 +768,19 @@ def main() -> None:
                 worst_l = min(losers, key=lambda x: x[1])[2]
                 pairs.append((task, task.gold_answer, worst_l, "guided"))
                 guided += 1
+            elif winners and args.replay_anchors:
+                # Mastered task (Pass@K == 100%): keep as positive NLL replay anchor to prevent forgetting
+                best_w = max(winners, key=lambda x: x[1])[2]
+                replay_anchors.append((task, best_w))
 
         print(
             f"[RSI Round {rd}] Harvested {len(pairs)} on-policy pairs "
-            f"(self_discovered={self_discovered}, guided={guided}) in {time.perf_counter() - t_start:.1f}s",
+            f"(self_discovered={self_discovered}, guided={guided}, replay_anchors={len(replay_anchors)}) "
+            f"in {time.perf_counter() - t_start:.1f}s",
             flush=True,
         )
 
-        # On-policy SimPO + NLL anchor update
+        # On-policy SimPO + NLL anchor update (+ optional replay anchors for mastered categories)
         model.train()
         total_loss = 0.0
         total_margin = 0.0
@@ -780,35 +788,52 @@ def main() -> None:
         rng = random.Random(args.seed + rd)
 
         for _ in range(args.simpo_epochs):
-            rng.shuffle(pairs)
+            batch_items: List[Tuple[str, Any]] = [("pair", p) for p in pairs] + [("anchor", a) for a in replay_anchors]
+            rng.shuffle(batch_items)
             optimizer.zero_grad(set_to_none=True)
             accum = 4
-            for idx, (task, chosen, rejected, _) in enumerate(pairs):
-                sys_dir = "Modo: pensar." if task.mode == "think" else "Modo: direto."
-                sys_msg = f"Você é o CinLM, um assistente útil, claro e direto em português do Brasil. {sys_dir}"
-                c_ids, c_lbl = encode_sft_conversation(
-                    [{"role": "system", "content": sys_msg}, {"role": "user", "content": task.prompt}, {"role": "assistant", "content": chosen}],
-                    encode_fn=encode_fn,
-                    max_seq_len=1024,
-                )
-                r_ids, r_lbl = encode_sft_conversation(
-                    [{"role": "system", "content": sys_msg}, {"role": "user", "content": task.prompt}, {"role": "assistant", "content": rejected or "(vazio)"}],
-                    encode_fn=encode_fn,
-                    max_seq_len=1024,
-                )
-                c_ids_t = torch.tensor([c_ids], dtype=torch.long, device=device)
-                c_lbl_t = torch.tensor([c_lbl], dtype=torch.long, device=device)
-                r_ids_t = torch.tensor([r_ids], dtype=torch.long, device=device)
-                r_lbl_t = torch.tensor([r_lbl], dtype=torch.long, device=device)
+            for idx, (kind, item) in enumerate(batch_items):
+                if kind == "pair":
+                    task, chosen, rejected, _ = item
+                    sys_dir = "Modo: pensar." if task.mode == "think" else "Modo: direto."
+                    sys_msg = f"Você é o CinLM, um assistente útil, claro e direto em português do Brasil. {sys_dir}"
+                    c_ids, c_lbl = encode_sft_conversation(
+                        [{"role": "system", "content": sys_msg}, {"role": "user", "content": task.prompt}, {"role": "assistant", "content": chosen}],
+                        encode_fn=encode_fn,
+                        max_seq_len=1024,
+                    )
+                    r_ids, r_lbl = encode_sft_conversation(
+                        [{"role": "system", "content": sys_msg}, {"role": "user", "content": task.prompt}, {"role": "assistant", "content": rejected or "(vazio)"}],
+                        encode_fn=encode_fn,
+                        max_seq_len=1024,
+                    )
+                    c_ids_t = torch.tensor([c_ids], dtype=torch.long, device=device)
+                    c_lbl_t = torch.tensor([c_lbl], dtype=torch.long, device=device)
+                    r_ids_t = torch.tensor([r_ids], dtype=torch.long, device=device)
+                    r_lbl_t = torch.tensor([r_lbl], dtype=torch.long, device=device)
 
-                with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
-                    loss, margin = _simpo_step(model, c_ids_t, c_lbl_t, r_ids_t, r_lbl_t)
-                    (loss / accum).backward()
-                total_loss += float(loss.detach().item())
-                total_margin += margin
-                n_steps += 1
+                    with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
+                        loss, margin = _simpo_step(model, c_ids_t, c_lbl_t, r_ids_t, r_lbl_t, sft_weight=args.sft_weight)
+                        (loss / accum).backward()
+                    total_loss += float(loss.detach().item())
+                    total_margin += margin
+                    n_steps += 1
+                else:
+                    task, chosen = item
+                    sys_dir = "Modo: pensar." if task.mode == "think" else "Modo: direto."
+                    sys_msg = f"Você é o CinLM, um assistente útil, claro e direto em português do Brasil. {sys_dir}"
+                    c_ids, c_lbl = encode_sft_conversation(
+                        [{"role": "system", "content": sys_msg}, {"role": "user", "content": task.prompt}, {"role": "assistant", "content": chosen}],
+                        encode_fn=encode_fn,
+                        max_seq_len=1024,
+                    )
+                    c_ids_t = torch.tensor([c_ids], dtype=torch.long, device=device)
+                    c_lbl_t = torch.tensor([c_lbl], dtype=torch.long, device=device)
+                    with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
+                        nll = model(c_ids_t, labels=c_lbl_t)["loss"]
+                        ((args.sft_weight * nll) / accum).backward()
 
-                if (idx + 1) % accum == 0 or (idx + 1) == len(pairs):
+                if (idx + 1) % accum == 0 or (idx + 1) == len(batch_items):
                     torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
                     optimizer.step()
                     model.update_moe_router_biases()
