@@ -94,8 +94,14 @@ def main() -> None:
     parser.add_argument(
         "--max-think-chars",
         type=int,
-        default=1200,
+        default=3000,
         help="Max characters inside <think>...</think> (keeps 1B reasoning concise & focused)",
+    )
+    parser.add_argument(
+        "--num-workers",
+        type=int,
+        default=1,
+        help="DataLoader prefetch workers (default=1 so single-shard HF splits never starve workers)",
     )
     parser.add_argument("--out-dir", default="runs/cinlm_sft_ptbr")
     args = parser.parse_args()
@@ -160,9 +166,9 @@ def main() -> None:
         hybrid_thinking=not args.no_hybrid_thinking,
         max_think_chars=args.max_think_chars,
     )
-    n_workers = min(4, max(2, (os.cpu_count() or 2) // 2)) if device.type == "cuda" else 0
+    n_workers = args.num_workers if device.type == "cuda" else 0
     loader_kwargs = (
-        {"num_workers": n_workers, "prefetch_factor": 4, "pin_memory": True, "persistent_workers": True}
+        {"num_workers": n_workers, "prefetch_factor": 8, "pin_memory": True, "persistent_workers": True}
         if n_workers > 0
         else {}
     )
@@ -209,7 +215,7 @@ def main() -> None:
                 "tokens_seen": tokens_seen,
                 "tok_per_sec": round(tok_s, 1),
             }
-            print(json.dumps(rec))
+            print(json.dumps(rec), flush=True)
             with log_path.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(rec) + "\n")
             t0 = time.perf_counter()

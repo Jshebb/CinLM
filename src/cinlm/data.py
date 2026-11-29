@@ -394,11 +394,11 @@ class PackedSFTStreamDataset(IterableDataset):
         tokenizer_path: str | Path,
         seq_len: int = 2048,
         seed: int = 42,
-        shuffle_buffer: int = 1000,
+        shuffle_buffer: int = 256,
         include_canarim: bool = False,
         identity_prob: float = 0.025,
         hybrid_thinking: bool = True,
-        max_think_chars: int = 1200,
+        max_think_chars: int = 3000,
     ) -> None:
         super().__init__()
         self.tokenizer_path = str(tokenizer_path)
@@ -444,33 +444,49 @@ class PackedSFTStreamDataset(IterableDataset):
         rng = random.Random(self.seed + worker_offset)
         streams = []
         weights = []
-        epochs = [0] * len(self.sources)
+        source_indices = []
+        epochs = []
+        yielded_in_epoch = []
 
-        def _open(idx: int, epoch: int):
-            name, subset, split, _ = self.sources[idx]
+        def _open(src_idx: int, epoch: int):
+            name, subset, split, _ = self.sources[src_idx]
             ds = load_dataset(name, subset, split=split, streaming=True)
             if self.shuffle_buffer > 0:
-                ds = ds.shuffle(seed=self.seed + worker_offset + idx + epoch * 7919, buffer_size=self.shuffle_buffer)
+                ds = ds.shuffle(seed=self.seed + worker_offset + src_idx + epoch * 7919, buffer_size=self.shuffle_buffer)
             return iter(ds)
 
-        for idx, (_, _, _, w) in enumerate(self.sources):
-            streams.append(_open(idx, 0))
+        for src_idx, (_, _, _, w) in enumerate(self.sources):
+            streams.append(_open(src_idx, 0))
             weights.append(w)
+            source_indices.append(src_idx)
+            epochs.append(0)
+            yielded_in_epoch.append(0)
 
         id_buf: List[int] = []
         lbl_buf: List[int] = []
 
-        while True:
+        while streams:
             if self.identity_prob > 0.0 and rng.random() < self.identity_prob:
                 msgs = list(rng.choice(CINLM_IDENTITY_EXAMPLES))
             else:
                 chosen = rng.choices(range(len(streams)), weights=weights, k=1)[0]
                 try:
                     row = next(streams[chosen])
+                    yielded_in_epoch[chosen] += 1
                 except StopIteration:
+                    if yielded_in_epoch[chosen] == 0:
+                        # Shard-starved worker (e.g. num_workers > dataset.n_shards):
+                        # drop immediately instead of hammering HF Hub in an infinite reopen loop.
+                        streams.pop(chosen)
+                        weights.pop(chosen)
+                        source_indices.pop(chosen)
+                        epochs.pop(chosen)
+                        yielded_in_epoch.pop(chosen)
+                        continue
                     # Cycle smaller splits seamlessly so mixture weights stay constant throughout SFT
                     epochs[chosen] += 1
-                    streams[chosen] = _open(chosen, epochs[chosen])
+                    yielded_in_epoch[chosen] = 0
+                    streams[chosen] = _open(source_indices[chosen], epochs[chosen])
                     continue
 
                 msgs = normalize_sft_row(row)
