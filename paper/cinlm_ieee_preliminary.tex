@@ -12,18 +12,23 @@
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{booktabs}
-\usepackage{graphicx}
 \usepackage{adjustbox}
 \usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,babel}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
 \usepackage{microtype}
 \usepackage{hyperref}                % carregar por ultimo
 \hypersetup{colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue}
 
 % ---------- Paleta das figuras ----------
 \definecolor{cinBlue}{HTML}{2F5D9E}
+\definecolor{cinTeal}{HTML}{2B7A78}
 \definecolor{cinOrange}{HTML}{D9822B}
 \definecolor{cinGreen}{HTML}{3C8D5A}
 \definecolor{cinGray}{HTML}{8A8F98}
+\definecolor{cinLight}{HTML}{DDE3EC}
 
 % ---------- Atalhos ----------
 \newcommand{\mdl}[1]{\texttt{#1}}
@@ -105,10 +110,51 @@ O CinLM é um Transformer \textit{decoder-only}~\cite{vaswani2017}. Ele usa um t
 \end{align}
 O fluxo residual funciona como um caderno compartilhado: cada módulo lê o estado corrente e acrescenta sua contribuição. A soma é exata no fluxo residual; para atribuir logits, a normalização final precisa ser tratada de forma consistente. Uma decomposição aditiva não equivale a independência causal, pois a saída de um módulo altera a entrada dos seguintes.
 
-% ---------------- FIGURA 1: arquitetura ----------------
+% ---------------- FIGURA 1: arquitetura (TikZ nativo) ----------------
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figs/arquitetura.pdf}
+\begin{tikzpicture}[x=1cm, y=1cm, font=\scriptsize, >=Stealth]
+  % Painel A: 20 camadas
+  \node[anchor=west, font=\footnotesize\bfseries] at (0, 4.95) {A \textbar{} Organização das 20 camadas};
+  \foreach \l in {0,...,19}{
+    \pgfmathsetmacro{\lx}{0.05 + \l*0.415}
+    \draw[fill=cinLight, draw=black!55, line width=0.45pt] (\lx, 4.05) rectangle ++(0.32, 0.52);
+  }
+  \foreach \g in {3,7,11,15,19}{
+    \pgfmathsetmacro{\gx}{0.05 + \g*0.415}
+    \draw[fill=cinBlue, draw=black!65, line width=0.45pt] (\gx, 4.05) rectangle ++(0.32, 0.52);
+  }
+  \foreach \e in {1,7}{
+    \pgfmathsetmacro{\ex}{0.05 + \e*0.415 + 0.16}
+    \fill[cinOrange] (\ex, 4.70) circle (0.09);
+  }
+  \foreach \t in {0,3,7,11,15,19}{
+    \pgfmathsetmacro{\tx}{0.05 + \t*0.415 + 0.16}
+    \node[anchor=north, font=\tiny] at (\tx, 4.02) {\t};
+  }
+  % Legenda painel A
+  \draw[fill=cinLight, draw=black!55, line width=0.4pt] (0.05, 3.42) rectangle ++(0.24, 0.18);
+  \node[anchor=west] at (0.34, 3.51) {SWA: 256};
+  \draw[fill=cinBlue, draw=black!65, line width=0.4pt] (2.45, 3.42) rectangle ++(0.24, 0.18);
+  \node[anchor=west] at (2.74, 3.51) {Global};
+  \fill[cinOrange] (4.40, 3.51) circle (0.09);
+  \node[anchor=west] at (4.56, 3.51) {Engram (camadas 1 e 7)};
+
+  % Painel B: percurso no bloco
+  \node[anchor=west, font=\footnotesize\bfseries] at (0, 3.00) {B \textbar{} Percurso do \textit{token} em um bloco};
+  \node[draw=cinOrange, line width=0.9pt, rounded corners=2pt, fill=white, minimum width=6.4cm, minimum height=0.52cm, align=center] (b1) at (3.95, 2.40) {Engram$^{\ast}$ $\cdot$ consulta de memória};
+  \node[draw=cinBlue, line width=0.9pt, rounded corners=2pt, fill=white, minimum width=6.4cm, minimum height=0.52cm, align=center] (b2) at (3.95, 1.62) {Atenção $\cdot$ contexto local ou global};
+  \node[draw=cinTeal, line width=0.9pt, rounded corners=2pt, fill=white, minimum width=6.4cm, minimum height=0.52cm, align=center] (b3) at (3.95, 0.84) {MoE $\cdot$ 1 fixo + 2 de 16 roteados};
+  \node[font=\footnotesize\bfseries] (out) at (3.95, 0.18) {Fluxo residual atualizado};
+
+  \draw[->, line width=0.7pt] (b1.south) -- (b2.north);
+  \draw[->, line width=0.7pt] (b2.south) -- (b3.north);
+  \draw[->, line width=0.7pt] (b3.south) -- (out.north);
+  \node[font=\small\bfseries, text=cinOrange] at (7.45, 2.40) {$+$};
+  \node[font=\small\bfseries, text=cinBlue] at (7.45, 1.62) {$+$};
+  \node[font=\small\bfseries, text=cinTeal] at (7.45, 0.84) {$+$};
+  \node[anchor=west, font=\tiny, text=black!65] at (0.05, -0.22) {$^{\ast}$Apenas camadas 1 e 7 (índices iniciados em zero).};
+\end{tikzpicture}
 \caption{Arquitetura do CinLM-1B. A faixa superior mostra as 20 camadas (índices iniciados em zero); embaixo, a ordem das três operações residuais de um bloco. O sinal $+$ indica a soma da contribuição de cada módulo à representação que recebe.}
 \label{fig:arq}
 \end{figure}
@@ -192,7 +238,53 @@ A perda de treino caiu de 3,03 (passo 1) até o mínimo de 1,54 (1,538 no passo 
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figs/sft_loss.pdf}
+\begin{tikzpicture}
+  \begin{axis}[
+    width=0.96\columnwidth, height=3.8cm,
+    xmin=0, xmax=2050, ymin=1.38, ymax=3.15,
+    xtick={0,500,1000,1500,2000}, xticklabels={},
+    ytick={1.5,2.0,2.5,3.0},
+    y tick label style={/pgf/number format/fixed, /pgf/number format/precision=1, /pgf/number format/use comma},
+    ylabel={Loss SFT},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    ymajorgrids=true, grid style={dotted, black!25},
+    legend style={font=\tiny, draw=none, fill=none, at={(0.98,0.97)}, anchor=north east},
+  ]
+    \addplot[color=cinGray!65, line width=0.55pt] coordinates {
+      (1,3.028) (10,2.998) (20,2.683) (30,2.756) (40,2.817) (50,2.589) (60,2.556) (70,2.482) (80,2.444) (90,2.332) (100,2.453) (110,2.354) (120,2.488) (130,2.448) (140,2.255) (150,2.391) (160,2.389) (170,2.369) (180,2.339) (190,2.409) (200,2.388) (210,2.280) (220,2.144) (230,2.216) (240,2.180) (250,2.303) (260,2.162) (270,2.232) (280,2.243) (290,2.126) (300,2.334) (310,2.079) (320,2.237) (330,2.156) (340,2.375) (350,2.156) (360,1.857) (370,1.938) (380,1.879) (390,2.147) (400,2.055) (410,2.076) (420,2.067) (430,2.041) (440,1.976) (450,2.147) (460,1.994) (470,2.086) (480,1.788) (490,1.863) (500,1.970) (510,2.093) (520,1.839) (530,1.760) (540,2.015) (550,1.898) (560,1.741) (570,1.721) (580,1.665) (590,1.626) (600,1.637) (610,1.716) (620,1.835) (630,1.792) (640,1.940) (650,1.772) (660,1.750) (670,1.699) (680,1.624) (690,1.822) (700,1.903) (710,1.719) (720,1.582) (730,1.668) (740,1.697) (750,1.732) (760,1.866) (770,1.584) (780,1.787) (790,1.660) (800,1.721) (810,1.590) (820,1.555) (830,1.855) (840,1.726) (850,1.689) (860,1.682) (870,1.538) (880,1.707) (890,1.620) (900,1.810) (910,1.795) (920,1.634) (930,1.615) (940,1.605) (950,1.540) (960,1.589) (970,1.737) (980,1.723) (990,1.562) (1000,1.738) (1010,1.694) (1020,1.574) (1030,1.620) (1040,1.545) (1050,1.783) (1060,2.081) (1070,2.240) (1080,2.125) (1090,2.066) (1100,2.136) (1110,2.232) (1120,1.885) (1130,2.096) (1140,2.314) (1150,1.948) (1160,1.874) (1170,2.153) (1180,2.236) (1190,1.980) (1200,2.198) (1210,2.040) (1220,2.149) (1230,2.162) (1240,2.090) (1250,1.987) (1260,2.166) (1270,2.202) (1280,2.287) (1290,2.121) (1300,2.128) (1310,2.008) (1320,2.067) (1330,2.237) (1340,2.004) (1350,1.998) (1360,1.957) (1370,2.089) (1380,1.996) (1390,2.101) (1400,2.164) (1410,2.133) (1420,2.054) (1430,2.150) (1440,2.028) (1450,1.842) (1460,2.101) (1470,2.116) (1480,2.068) (1490,2.226) (1500,1.872) (1510,2.043) (1520,1.996) (1530,2.308) (1540,2.019) (1550,2.025) (1560,1.907) (1570,2.033) (1580,2.010) (1590,2.099) (1600,2.166) (1610,1.967) (1620,1.876) (1630,1.968) (1640,1.844) (1650,1.762) (1660,1.765) (1670,1.787) (1680,1.864) (1690,1.977) (1700,1.969) (1710,1.694) (1720,1.689) (1730,1.766) (1740,1.862) (1750,1.861) (1760,1.646) (1770,1.944) (1780,1.701) (1790,1.746) (1800,1.722) (1810,2.623) (1820,2.279) (1830,2.032) (1840,2.089) (1850,2.062) (1860,2.028) (1870,2.061) (1880,2.095) (1890,2.249) (1900,2.094) (1910,2.207) (1920,2.081) (1930,2.010) (1940,2.261) (1950,2.235) (1960,2.175) (1970,2.133) (1980,2.138) (1990,2.086) (2000,1.999)
+    };
+    \addlegendentry{Registro (201 pts)}
+    \addplot[color=cinBlue, line width=1.15pt] coordinates {
+      (40,2.706) (50,2.629) (60,2.568) (70,2.531) (80,2.502) (90,2.461) (100,2.424) (110,2.405) (120,2.395) (130,2.387) (140,2.387) (150,2.383) (160,2.386) (170,2.363) (180,2.329) (190,2.325) (200,2.302) (210,2.292) (220,2.269) (230,2.257) (240,2.239) (250,2.209) (260,2.216) (270,2.208) (280,2.211) (290,2.208) (300,2.216) (310,2.215) (320,2.174) (330,2.140) (340,2.113) (350,2.092) (360,2.089) (370,2.071) (380,2.061) (390,2.024) (400,2.004) (410,2.036) (420,2.043) (430,2.066) (440,2.026) (450,2.004) (460,1.993) (470,1.995) (480,1.973) (490,1.949) (500,1.934) (510,1.924) (520,1.885) (530,1.878) (540,1.856) (550,1.818) (560,1.767) (570,1.753) (580,1.762) (590,1.737) (600,1.741) (610,1.745) (620,1.748) (630,1.752) (640,1.752) (650,1.772) (660,1.793) (670,1.780) (680,1.757) (690,1.726) (700,1.718) (710,1.716) (720,1.735) (730,1.730) (740,1.726) (750,1.700) (760,1.700) (770,1.701) (780,1.688) (790,1.706) (800,1.705) (810,1.685) (820,1.696) (830,1.669) (840,1.674) (850,1.663) (860,1.687) (870,1.714) (880,1.689) (890,1.677) (900,1.667) (910,1.652) (920,1.657) (930,1.661) (940,1.672) (950,1.644) (960,1.638) (970,1.645) (980,1.640) (990,1.642) (1000,1.643) (1010,1.664) (1020,1.702) (1030,1.760) (1040,1.822) (1050,1.859) (1060,1.908) (1070,1.981) (1080,2.010) (1090,2.071) (1100,2.131) (1110,2.116) (1120,2.075) (1130,2.078) (1140,2.097) (1150,2.080) (1160,2.076) (1170,2.093) (1180,2.099) (1190,2.082) (1200,2.098) (1210,2.111) (1220,2.112) (1230,2.108) (1240,2.142) (1250,2.134) (1260,2.144) (1270,2.128) (1280,2.117) (1290,2.134) (1300,2.136) (1310,2.117) (1320,2.090) (1330,2.068) (1340,2.054) (1350,2.051) (1360,2.068) (1370,2.076) (1380,2.055) (1390,2.071) (1400,2.075) (1410,2.062) (1420,2.063) (1430,2.077) (1440,2.073) (1450,2.080) (1460,2.051) (1470,2.050) (1480,2.032) (1490,2.064) (1500,2.083) (1510,2.075) (1520,2.051) (1530,2.048) (1540,2.024) (1550,2.049) (1560,2.062) (1570,2.059) (1580,2.011) (1590,2.006) (1600,1.986) (1610,1.969) (1620,1.940) (1630,1.915) (1640,1.889) (1650,1.868) (1660,1.868) (1670,1.848) (1680,1.817) (1690,1.808) (1700,1.819) (1710,1.830) (1720,1.814) (1730,1.823) (1740,1.792) (1750,1.768) (1760,1.771) (1770,1.875) (1780,1.932) (1790,1.950) (1800,1.976) (1810,2.022) (1820,2.031) (1830,2.071) (1840,2.110) (1850,2.169) (1860,2.110) (1870,2.102) (1880,2.107) (1890,2.099) (1900,2.121) (1910,2.144) (1920,2.156) (1930,2.161) (1940,2.148) (1950,2.147) (1960,2.124)
+    };
+    \addlegendentry{Média móvel (9)}
+    \draw[dashed, cinOrange, line width=0.7pt] (axis cs:1060,1.38) -- (axis cs:1060,3.15);
+    \node[anchor=west, font=\tiny, text=cinOrange] at (axis cs:1075,1.50) {passo 1.060};
+    \addplot[only marks, mark=*, mark size=1.4pt, color=cinGreen, forget plot] coordinates {(870,1.538)};
+    \node[anchor=east, font=\tiny, text=cinGreen] at (axis cs:850,1.46) {mín.\ 1,54 (870)};
+    \addplot[only marks, mark=*, mark size=1.4pt, color=cinOrange, forget plot] coordinates {(2000,1.999)};
+    \node[anchor=east, font=\tiny, text=cinOrange] at (axis cs:1985,2.52) {final 2,00};
+  \end{axis}
+  \begin{axis}[
+    yshift=-1.95cm,
+    width=0.96\columnwidth, height=2.25cm,
+    xmin=0, xmax=2050, ymin=0, ymax=3.4,
+    xtick={0,500,1000,1500,2000},
+    ytick={0,2},
+    xlabel={Passo de otimização},
+    ylabel={LR ($10^{-5}$)},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    ymajorgrids=true, grid style={dotted, black!25},
+  ]
+    \addplot[color=cinTeal, line width=1.1pt, fill=cinTeal!15] coordinates {
+      (1,0.03) (40,1.20) (80,2.40) (100,3.00) (120,3.00) (160,2.99) (200,2.98) (240,2.97) (280,2.94) (320,2.92) (360,2.88) (400,2.84) (440,2.80) (480,2.75) (520,2.70) (560,2.64) (600,2.58) (640,2.52) (680,2.45) (720,2.38) (760,2.30) (800,2.22) (840,2.14) (880,2.06) (920,1.98) (960,1.89) (1000,1.81) (1040,1.72) (1080,1.64) (1120,1.55) (1160,1.47) (1200,1.38) (1240,1.30) (1280,1.22) (1320,1.14) (1360,1.06) (1400,0.99) (1440,0.92) (1480,0.85) (1520,0.79) (1560,0.73) (1600,0.68) (1640,0.62) (1680,0.58) (1720,0.54) (1760,0.50) (1800,0.47) (1840,0.45) (1880,0.43) (1920,0.41) (1960,0.40) (2000,0.40)
+    } \closedcycle;
+  \end{axis}
+\end{tikzpicture}
 \caption{Perda de treino e taxa de aprendizado ao longo de todos os 2.000 passos do SFT (201 registros completos, de 10 em 10 passos, mais o passo 1; média móvel de 9 registros).}
 \label{fig:sftloss}
 \end{figure}
@@ -246,10 +338,77 @@ A Tabela~\ref{tab:bpb_wiki} traz o ranking de 9 modelos em seis artigos da Wikip
 \end{adjustbox}
 \end{table}
 
-% ---------------- FIGURA 3: BPB vs tokens ----------------
+% ---------------- FIGURA 3: BPB vs tokens (pgfplots nativo) ----------------
 \begin{figure*}[t]
 \centering
-\includegraphics[width=\textwidth]{figs/bpb.pdf}
+\begin{minipage}[t]{0.52\textwidth}
+\centering
+\begin{tikzpicture}
+  \begin{axis}[
+    xbar, bar width=6.5pt,
+    width=0.98\linewidth, height=5.0cm,
+    xmin=0, xmax=1.45,
+    ytick={1,2,3,4,5,6,7,8,9},
+    yticklabels={{SmolLM2 360M},{CinLM 260M},{Qwen2.5 0.5B},{CinLM 1B RSI},{Qwen3 0.6B},{CinLM 1B SFT},{CinLM 1B Base},{Tucano 160M},{Tucano 1.1B}},
+    xtick={0,0.4,0.8,1.2},
+    x tick label style={/pgf/number format/fixed, /pgf/number format/precision=1, /pgf/number format/use comma},
+    xlabel={Bits por byte (menor é melhor)},
+    title={\textbf{A \textbar{} Comparação no mesmo corpus}},
+    title style={anchor=west, at={(0,1.02)}, font=\footnotesize},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    xmajorgrids=true, grid style={dotted, black!25},
+    enlarge y limits=0.08,
+  ]
+    \addplot[fill=cinTeal, draw=none] coordinates {(0.6722,9) (0.8113,8)};
+    \addplot[fill=cinBlue, draw=none] coordinates {(0.8380,7) (0.8819,6) (0.9029,4) (0.9650,2)};
+    \addplot[fill=cinGray, draw=none] coordinates {(0.8961,5) (0.9258,3) (1.2116,1)};
+    \node[anchor=west, font=\tiny] at (axis cs:0.685,9) {0,6722};
+    \node[anchor=west, font=\tiny] at (axis cs:0.824,8) {0,8113};
+    \node[anchor=west, font=\tiny\bfseries, text=cinBlue] at (axis cs:0.851,7) {0,8380};
+    \node[anchor=west, font=\tiny] at (axis cs:0.895,6) {0,8819};
+    \node[anchor=west, font=\tiny] at (axis cs:0.909,5) {0,8961};
+    \node[anchor=west, font=\tiny] at (axis cs:0.916,4) {0,9029};
+    \node[anchor=west, font=\tiny] at (axis cs:0.939,3) {0,9258};
+    \node[anchor=west, font=\tiny] at (axis cs:0.978,2) {0,9650};
+    \node[anchor=west, font=\tiny] at (axis cs:1.225,1) {1,2116};
+  \end{axis}
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.46\textwidth}
+\centering
+\begin{tikzpicture}
+  \begin{axis}[
+    xmode=log,
+    width=0.98\linewidth, height=5.0cm,
+    xmin=7e8, xmax=8e13, ymin=0.60, ymax=1.28,
+    xtick={1e9,1e10,1e11,1e12,1e13},
+    xticklabels={1B,10B,100B,1T,10T},
+    ytick={0.6,0.8,1.0,1.2},
+    y tick label style={/pgf/number format/fixed, /pgf/number format/precision=1, /pgf/number format/use comma},
+    xlabel={\textit{Tokens} de pré-treino (escala log)},
+    ylabel={BPB},
+    title={\textbf{B \textbar{} Volume de pré-treinamento}},
+    title style={anchor=west, at={(0,1.02)}, font=\footnotesize},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    grid=major, grid style={dotted, black!25},
+  ]
+    \addplot[only marks, mark=*, mark size=2.3pt, color=cinBlue] coordinates {(1.229e9,0.9650) (2.0e9,0.8380)};
+    \addplot[only marks, mark=square*, mark size=2.2pt, color=cinTeal] coordinates {(169e9,0.8113) (250e9,0.6722)};
+    \addplot[only marks, mark=triangle*, mark size=2.6pt, color=cinGray] coordinates {(4e12,1.2116) (18e12,0.9258) (36e12,0.8961)};
+    \node[anchor=west, font=\tiny] at (axis cs:1.6e9,0.99) {CinLM 260M};
+    \node[anchor=west, font=\tiny\bfseries, text=cinBlue] at (axis cs:2.6e9,0.81) {CinLM 1B};
+    \node[anchor=east, font=\tiny] at (axis cs:1.25e11,0.84) {Tucano 160M};
+    \node[anchor=west, font=\tiny] at (axis cs:3.2e11,0.66) {Tucano 1.1B};
+    \node[anchor=east, font=\tiny] at (axis cs:3.1e12,1.23) {SmolLM2 360M};
+    \node[anchor=east, font=\tiny] at (axis cs:1.3e13,0.96) {Qwen2.5 0.5B};
+    \node[anchor=east, font=\tiny] at (axis cs:2.8e13,0.85) {Qwen3 0.6B};
+  \end{axis}
+\end{tikzpicture}
+\end{minipage}
 \caption{(A) Ranking de BPB na Wikipédia em português (203.950 bytes brutos). (B) BPB em função do volume de pré-treino divulgado, em escala logarítmica; cada ponto corresponde a um modelo base. A comparação não controla o tamanho total, o domínio dos dados nem o custo computacional. B = bilhão; T = trilhão.}
 \label{fig:bpb_tokens}
 \end{figure*}
@@ -294,10 +453,56 @@ B, R2 (+\textit{replay}) & 80 & 50 & 60 & 70 & 0,0 & \textbf{65,0} \\
 \end{adjustbox}
 \end{table}
 
-% ---------------- FIGURA 4: progressao RSI ----------------
+% ---------------- FIGURA 4: progressao RSI (pgfplots nativo) ----------------
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figs/rsi.pdf}
+\begin{tikzpicture}
+  \begin{axis}[
+    width=0.95\columnwidth, height=3.1cm,
+    xmin=-0.15, xmax=3.25, ymin=0, ymax=105,
+    xtick={0,1,2,3}, xticklabels={},
+    ytick={0,25,50,75,100},
+    ylabel={Pass@1 (\%)},
+    title={\textbf{A \textbar{} Total (40 tarefas)}},
+    title style={anchor=west, at={(0,1.02)}, font=\footnotesize},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    ymajorgrids=true, grid style={dotted, black!25},
+  ]
+    \draw[dotted, cinGray, line width=0.8pt] (axis cs:-0.15,47.5) -- (axis cs:3.25,47.5);
+    \node[anchor=north east, font=\tiny, text=black!65] at (axis cs:3.22,46.5) {Qwen: 47,5};
+    \addplot[color=cinOrange, line width=1.15pt, mark=*, mark size=1.7pt] coordinates {(0,7.5) (1,60.0) (2,55.0) (3,70.0)};
+    \addplot[color=cinBlue, line width=1.15pt, mark=square*, mark size=1.7pt] coordinates {(0,7.5) (1,45.0) (2,65.0)};
+    \addplot[only marks, mark=diamond*, mark size=2.3pt, draw=cinOrange, fill=white, line width=0.9pt] coordinates {(1,72.5)};
+    \node[anchor=south, font=\tiny] at (axis cs:1.18,77) {72,5: calc.\ + s2099};
+    \node[anchor=south, font=\tiny\bfseries, text=cinBlue] at (axis cs:2.05,67) {65};
+    \node[anchor=south, font=\tiny\bfseries, text=cinOrange] at (axis cs:3.0,73) {70};
+  \end{axis}
+  \begin{axis}[
+    yshift=-2.85cm,
+    width=0.95\columnwidth, height=3.1cm,
+    xmin=-0.15, xmax=3.25, ymin=-6, ymax=108,
+    xtick={0,1,2,3},
+    xticklabels={{SFT (R0)},{R1},{R2},{R3}},
+    ytick={0,25,50,75,100},
+    xlabel={Rodada de pós-treino},
+    ylabel={Pass@1 (\%)},
+    title={\textbf{B \textbar{} Extração JSON (10 tarefas)}},
+    title style={anchor=west, at={(0,1.02)}, font=\footnotesize},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    ymajorgrids=true, grid style={dotted, black!25},
+    legend style={font=\scriptsize, draw=none, fill=none, legend columns=2, at={(0.5,-0.48)}, anchor=north},
+  ]
+    \addplot[color=cinOrange, line width=1.15pt, mark=*, mark size=1.7pt] coordinates {(0,0) (1,90) (2,0) (3,100)};
+    \addlegendentry{A: sem \textit{replay}}
+    \addplot[color=cinBlue, line width=1.15pt, mark=square*, mark size=1.7pt] coordinates {(0,0) (1,80) (2,80)};
+    \addlegendentry{B: com \textit{replay}}
+    \node[anchor=west, font=\tiny, text=cinOrange] at (axis cs:2.08,16) {queda a zero};
+  \end{axis}
+\end{tikzpicture}
 \caption{Evolução observada nas execuções A e B. O painel superior mostra a pontuação total e o inferior isola JSON. O losango representa uma avaliação da R1 com calculadora e outra semente; não é um ponto adicional da trajetória. \textit{Replay}, taxa de aprendizado e ferramenta variaram simultaneamente.}
 \label{fig:rsi}
 \end{figure}
@@ -307,11 +512,34 @@ Auditamos diretamente o \mdl{CinLM-1B-Base} (passo 15.260) e o \mdl{CinLM-1B-RSI
 
 \textbf{Recordação associativa a longa distância.} Num teste contrafactual de chave e valor com $n=4$ pares por distância (\textit{Alfa}, \textit{Beta}, \textit{Gama}, \textit{Delta}, em \mdl{scripts/eval\_cinlm.py}), o \mdl{CinLM-1B-Base} acertou 75\% (3/4) a 128 \textit{tokens} (margem de logit $+1{,}04$), 100\% (4/4) a 384 ($+2{,}12$), 75\% (3/4) a 768 ($+1{,}86$) e 100\% (4/4) a 1.280 ($+1{,}27$), ou seja, até $5\times$ a janela local (Fig.~\ref{fig:recall}). A distância de 128 fica \emph{dentro} da janela SWA. Além disso, camadas SWA empilhadas podem, em princípio, propagar informação além de 256 \textit{tokens} (até $15\times256$ \textit{tokens} ao longo das 15 camadas locais). Portanto, o resultado é \emph{compatível} com recuperação via atenção global, semelhante às \textit{induction heads}~\cite{olsson2022}, mas não a prova isoladamente.
 
-% ---------------- FIGURA 5: recall vs distancia ----------------
+% ---------------- FIGURA 5: recall vs distancia (pgfplots nativo, sem corte) ----------------
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figs/recall.pdf}
-\caption{Recordação associativa contrafactual por distância ($n=4$ pares por distância). Percentuais e margens de logit acima das barras. A faixa cinza representa a janela de uma única camada SWA (256 \textit{tokens}), não o alcance efetivo de todo o modelo.}
+\begin{tikzpicture}
+  \begin{axis}[
+    ybar, bar width=18pt,
+    width=0.95\columnwidth, height=3.8cm,
+    xmin=-0.6, xmax=3.6, ymin=0, ymax=132,
+    xtick={0,1,2,3},
+    xticklabels={{128},{384},{768},{1.280}},
+    ytick={0,25,50,75,100},
+    xlabel={Distância chave--consulta (\textit{tokens})},
+    ylabel={Acerto (\%)},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    ymajorgrids=true, grid style={dotted, black!25},
+  ]
+    \fill[cinLight!75] (axis cs:-0.52,0) rectangle (axis cs:0.52,130);
+    \node[font=\tiny, text=black!65] at (axis cs:0,122) {SWA 256};
+    \addplot[fill=cinBlue, draw=none] coordinates {(0,75) (1,100) (2,75) (3,100)};
+    \node[anchor=south, align=center, font=\tiny\bfseries] at (axis cs:0,76) {75\%\\(+1,04)};
+    \node[anchor=south, align=center, font=\tiny\bfseries] at (axis cs:1,101) {100\%\\(+2,12)};
+    \node[anchor=south, align=center, font=\tiny\bfseries] at (axis cs:2,76) {75\%\\(+1,86)};
+    \node[anchor=south, align=center, font=\tiny\bfseries] at (axis cs:3,101) {100\%\\(+1,27)};
+  \end{axis}
+\end{tikzpicture}
+\caption{Recordação associativa contrafactual por distância ($n=4$ pares por distância). Percentuais e margens de logit (entre parênteses) acima das barras. A faixa cinza representa a janela de uma única camada SWA (256 \textit{tokens}), não o alcance efetivo de todo o modelo.}
 \label{fig:recall}
 \end{figure}
 
@@ -319,7 +547,29 @@ Auditamos diretamente o \mdl{CinLM-1B-Base} (passo 15.260) e o \mdl{CinLM-1B-RSI
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figs/ablacao.pdf}
+\begin{tikzpicture}
+  \begin{axis}[
+    xbar, bar width=9pt,
+    width=0.95\columnwidth, height=2.9cm,
+    xmin=0, xmax=38,
+    ytick={1,2,3},
+    yticklabels={{Sem atenção global},{Sem Engram},{Modelo intacto}},
+    xtick={0,10,20,30},
+    xlabel={Probabilidade do \textit{token} `` Brasília'' (\%)},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    xmajorgrids=true, grid style={dotted, black!25},
+    enlarge y limits=0.25,
+  ]
+    \addplot[fill=cinBlue, draw=none] coordinates {(30.6,3)};
+    \addplot[fill=cinOrange, draw=none] coordinates {(22.7,2)};
+    \addplot[fill=cinGray, draw=none] coordinates {(21.0,1)};
+    \node[anchor=west, font=\scriptsize\bfseries] at (axis cs:31.2,3) {30,6\%};
+    \node[anchor=west, font=\scriptsize\bfseries] at (axis cs:23.3,2) {22,7\%};
+    \node[anchor=west, font=\scriptsize\bfseries] at (axis cs:21.6,1) {21,0\%};
+  \end{axis}
+\end{tikzpicture}
 \caption{Ablação em um único \textit{prompt} factual: probabilidade do \textit{token} `` Brasília'' com o modelo intacto, sem Engram ou sem atenção global. As diferenças não medem o desempenho médio do modelo.}
 \label{fig:ablacao}
 \end{figure}
@@ -335,10 +585,48 @@ Inspirados no \textit{Plato's Key}~\cite{platoskey2026} e na hipótese da repres
 \end{equation}
 e reconstruímos o vetor traduzido no espaço de 768 dimensões do receptor com reescala global de norma $s=\|\mathbf{Z}_B\|_F/\|\mathbf{Z}_A\|_F$: $\hat{\mathbf{z}}_B=\boldsymbol{\mu}_B + s\,(\mathbf{z}_A-\boldsymbol{\mu}_A)\mathbf{P}_A\mathbf{R}^\star\mathbf{P}_B^\top$ (sem preservar o complemento ortogonal original do CinLM). No teste, substituímos o estado residual do último \textit{token} do CinLM por $\hat{\mathbf{z}}_B$ (Fig.~\ref{fig:plato}).
 
-% ---------------- FIGURA 7: pipeline do transplante ----------------
+% ---------------- FIGURA 7: pipeline e resultados do transplante (TikZ/pgfplots nativo) ----------------
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{figs/plato.pdf}
+\begin{tikzpicture}[font=\scriptsize, >=Stealth]
+  \node[anchor=west, font=\footnotesize\bfseries] at (-0.1, 1.35) {A \textbar{} Traduzir representações};
+  \node[draw=cinGray, line width=0.9pt, rounded corners=2pt, fill=white, minimum width=2.2cm, minimum height=0.82cm, align=center] (p1) at (1.05, 0.65) {Qwen L12\\1.536 dim.};
+  \node[draw=cinOrange, line width=0.9pt, rounded corners=2pt, fill=white, minimum width=2.3cm, minimum height=0.82cm, align=center] (p2) at (3.95, 0.65) {PCA + rotação\\64 dim.};
+  \node[draw=cinBlue, line width=0.9pt, rounded corners=2pt, fill=white, minimum width=2.2cm, minimum height=0.82cm, align=center] (p3) at (6.85, 0.65) {CinLM L5\\768 dim.};
+  \draw[->, line width=0.8pt] (p1.east) -- (p2.west);
+  \draw[->, line width=0.8pt] (p2.east) -- (p3.west);
+  \node[align=center, font=\tiny, text=black!65] at (3.95, -0.05) {90 pares de calibração $\cdot$ 30 fatos de teste\\Sem atualizar os pesos na etapa de transplante.};
+
+  \begin{axis}[
+    yshift=-4.35cm, xshift=1.35cm,
+    xbar, bar width=7pt,
+    width=0.77\columnwidth, height=3.8cm,
+    xmin=0, xmax=16.5,
+    ytick={1,2,3,4,5,6},
+    yticklabels={{Escrita Engram$^{\ast}$},{Fatos trocados},{Rotação aleatória},{Transplante},{Receptor},{Doador}},
+    xtick={0,5,10,15},
+    xlabel={Acertos de 30 fatos},
+    title={\textbf{B \textbar{} Resultado e controles}},
+    title style={anchor=west, at={(-0.28,1.03)}, font=\footnotesize},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    xmajorgrids=true, grid style={dotted, black!25},
+    enlarge y limits=0.12,
+  ]
+    \addplot[fill=cinGray, draw=none] coordinates {(13,6)};
+    \addplot[fill=cinGray!65, draw=none] coordinates {(10,5)};
+    \addplot[fill=cinBlue, draw=none] coordinates {(13,4)};
+    \addplot[fill=cinLight, draw=none] coordinates {(1,3) (3,2)};
+    \addplot[fill=cinTeal, draw=none] coordinates {(11,1)};
+    \node[anchor=west, font=\tiny] at (axis cs:13.3,6) {13/30};
+    \node[anchor=west, font=\tiny] at (axis cs:10.3,5) {10/30};
+    \node[anchor=west, font=\tiny\bfseries, text=cinBlue] at (axis cs:13.3,4) {13/30};
+    \node[anchor=west, font=\tiny] at (axis cs:1.3,3) {1/30};
+    \node[anchor=west, font=\tiny] at (axis cs:3.3,2) {3/30};
+    \node[anchor=west, font=\tiny\bfseries, text=cinTeal] at (axis cs:11.3,1) {11/30};
+  \end{axis}
+\end{tikzpicture}
 \caption{(A) Alinhamento latente por PCA e Procrustes. (B) Acertos em 30 fatos, incluindo controles. $^{\ast}$A escrita no Engram editou três fatos do próprio teste e não mede generalização.}
 \label{fig:plato}
 \end{figure}
