@@ -89,7 +89,7 @@ def _pick_dtype(req: str, device: torch.device) -> torch.dtype:
     if device.type == "cuda":
         return torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
     if device.type == "mps":
-        return torch.bfloat16
+        return torch.float16
     return torch.float32
 
 
