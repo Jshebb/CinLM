@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Generate all 7 IEEE vector PDF figures for `paper/cinlm_ieee_preliminary.tex`.
+"""Generate all 11 IEEE vector PDF (+ PNG preview) figures for `paper/cinlm_ieee_preliminary.tex`.
 
-Uses ONLY real, logged experimental data from the CinLM-1B-A200M runs (including
-all 201 SFT log points from step 1 to step 2,000, zero missing/interpolated steps,
-and fixed unclipped labels in Figure 5).
+Uses ONLY real, logged experimental data from the CinLM-1B-A200M runs (A100
+pretraining/SFT/RSI + RTX 5070 Ti BF16 optimization, conversational benchmark,
+8K YaRN context extension, and N=200 Plato's Key / Engram scaling).
 
 Usage:
     python paper/generate_figures.py
 Outputs:
-    paper/figs/{arquitetura,sft_loss,bpb,rsi,recall,ablacao,plato}.pdf
+    paper/figs/{arquitetura,sft_loss,bpb,rsi,recall,ablacao,plato,
+                probe_speed,pareto_sealed,ctx8k,plato_scale}.{pdf,png}
 """
 
 from __future__ import annotations
@@ -16,11 +17,16 @@ from __future__ import annotations
 from pathlib import Path
 from typing import List, Tuple
 
-import matplotlib
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import matplotlib.patches as patches
-import numpy as np
+try:
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import matplotlib.patches as patches
+    import numpy as np
+    _HAS_MATPLOTLIB = True
+except Exception as _mpl_err:  # e.g., Windows Smart App Control blocking .pyd
+    _HAS_MATPLOTLIB = False
+    _MPL_IMPORT_ERROR = _mpl_err
 
 OUT_DIR = Path(__file__).resolve().parent / "figs"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -32,16 +38,17 @@ CIN_GREEN = "#3C8D5A"
 CIN_GRAY = "#8A8F98"
 CIN_LIGHT = "#E6EBF2"
 
-plt.rcParams.update(
-    {
-        "font.family": "sans-serif",
-        "font.size": 8.5,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-        "axes.linewidth": 0.7,
-        "pdf.fonttype": 42,
-    }
-)
+if _HAS_MATPLOTLIB:
+    plt.rcParams.update(
+        {
+            "font.family": "sans-serif",
+            "font.size": 8.5,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "axes.linewidth": 0.7,
+            "pdf.fonttype": 42,
+        }
+    )
 
 # Exact 201 logged SFT points (step, sft_loss, lr_1e5) from step 1 to step 2000
 SFT_LOG: List[Tuple[int, float, float]] = [
@@ -363,7 +370,246 @@ def make_fig7_plato() -> None:
     plt.close(fig)
 
 
+CIN_RED = "#C53030"
+
+
+def _save_fig(fig: plt.Figure, stem: str) -> None:
+    fig.savefig(OUT_DIR / f"{stem}.pdf", bbox_inches="tight")
+    fig.savefig(OUT_DIR / f"{stem}.png", dpi=240, bbox_inches="tight")
+    plt.close(fig)
+
+
+def make_fig8_probe_speed() -> None:
+    """Fig. 8: (A) Blackwell RTX 5070 Ti speedup; (B) A/B/C/D feedback probe (99 V0 failures)."""
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.15, 2.55), gridspec_kw={"width_ratios": [1.12, 1.0]})
+
+    # Panel A: Normalized latency & exact timings (Baseline vs Optimized)
+    metrics = ["Avaliação dev\n(120 casos, B=32)", "MoE roteado\n(Prefill T=2.048)", "Prefill total\n(B=1, T=2.048)"]
+    base_norm = [100.0, 100.0, 100.0]
+    opt_norm = [55.815 / 356.947 * 100.0, 54.811 / 105.322 * 100.0, 129.096 / 187.623 * 100.0]
+    base_lbl = ["356,9 s (31,5 tok/s)", "105,3 ms", "187,6 ms"]
+    opt_lbl = ["55,8 s (6,4× | 203,7 tok/s)", "54,8 ms (1,92×)", "129,1 ms (1,45×)"]
+
+    y = np.arange(len(metrics))
+    h = 0.34
+    ax1.barh(y + h / 2, base_norm, height=h, color="#CBD5E0", edgecolor="#718096", lw=0.5, label="Referência PyTorch")
+    ax1.barh(y - h / 2, opt_norm, height=h, color=CIN_BLUE, label="Otimizado (_grouped_mm)")
+    for yi, bn, on, bl, ol in zip(y, base_norm, opt_norm, base_lbl, opt_lbl):
+        ax1.text(bn + 2.0, yi + h / 2, bl, va="center", fontsize=6.7, color="#4A5568")
+        ax1.text(on + 2.0, yi - h / 2, ol, va="center", fontsize=6.7, fontweight="bold", color=CIN_BLUE)
+    ax1.set_yticks(y)
+    ax1.set_yticklabels(metrics, fontsize=7.5)
+    ax1.set_xlim(0, 175)
+    ax1.set_xticks([0, 25, 50, 75, 100])
+    ax1.set_xticklabels(["0%", "25%", "50%", "75%", "100%"])
+    ax1.set_xlabel("Tempo relativo ao baseline (%)")
+    ax1.set_title("A | Aceleração RTX 5070 Ti (BF16)", loc="left", fontsize=8.3, fontweight="bold")
+    ax1.legend(frameon=False, fontsize=6.8, loc="upper center", bbox_to_anchor=(0.48, -0.22), ncol=2)
+    ax1.grid(axis="x", ls=":", alpha=0.45)
+
+    # Panel B: A/B/C/D Feedback Probe on 99 V0 failures (zero weight updates)
+    conds = ["A\nBaseline", "B\nReflexão", "C\nFeedback\ns/ solução", "D\nSolução\ndemonstrada"]
+    pass_rates = [0.0, 4.04, 6.06, 19.19]
+    mean_scores = [1.68, 5.72, 7.74, 22.90]
+    x = np.arange(len(conds))
+    w = 0.35
+    ax2.bar(x - w / 2, pass_rates, width=w, color=[CIN_GRAY, CIN_ORANGE, CIN_ORANGE, CIN_GREEN], label="Taxa de aprovação (%)")
+    ax2.bar(x + w / 2, mean_scores, width=w, color=CIN_LIGHT, edgecolor="#4A5568", lw=0.6, label="Nota média (%)")
+    for xi, pr, ms in zip(x, pass_rates, mean_scores):
+        ax2.text(xi - w / 2, pr + 0.7, f"{pr:.1f}%".replace(".", ","), ha="center", va="bottom", fontsize=6.8, fontweight="bold")
+        ax2.text(xi + w / 2, ms + 0.7, f"{ms:.1f}%".replace(".", ","), ha="center", va="bottom", fontsize=6.4, color="#4A5568")
+    ax2.annotate("C−B = +2,0 pp\n(SDPO descartado)", xy=(2 - w / 2, 6.5), xytext=(0.45, 17.5),
+                 fontsize=6.7, color=CIN_ORANGE,
+                 arrowprops=dict(arrowstyle="->", color=CIN_ORANGE, lw=0.75))
+    ax2.set_xticks(x)
+    ax2.set_xticklabels(conds, fontsize=7.2)
+    ax2.set_ylim(0, 29)
+    ax2.set_ylabel("Desempenho em 99 falhas (%)")
+    ax2.set_title("B | Sonda de feedback A/B/C/D (pesos congelados)", loc="left", fontsize=8.3, fontweight="bold")
+    ax2.legend(frameon=False, fontsize=6.7, loc="upper left")
+    ax2.grid(axis="y", ls=":", alpha=0.45)
+
+    fig.tight_layout(pad=0.55)
+    _save_fig(fig, "probe_speed")
+
+
+def make_fig9_pareto_sealed() -> None:
+    """Fig. 9: Sealed test (80 unseen PT-BR cases): (A) Pareto Macro vs BPB; (B) Hygiene."""
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.15, 2.75), gridspec_kw={"width_ratios": [1.08, 1.0]})
+
+    # Exact logged sealed_test_final_report.json values (80 sealed cases, SHA-256 verified)
+    variants = [
+        ("V0 Base", 0.87897, 15.28, CIN_GRAY, "o", (7, -3)),
+        ("V6 Router", 0.87916, 17.01, CIN_TEAL, "^", (7, -3)),
+        ("V5 Exp-LoRA", 0.87881, 18.06, CIN_TEAL, "s", (7, 2)),
+        ("V5+ACT-DPO", 0.87822, 21.18, CIN_GREEN, "*", (8, -2)),
+        ("V3 ACT-DPO", 0.88321, 18.23, CIN_ORANGE, "D", (-54, -10)),
+        ("V2 Broad SFT", 0.88415, 19.96, CIN_BLUE, "o", (-62, -4)),
+        ("V4 SimPO", 0.88367, 20.66, CIN_BLUE, "s", (-50, 5)),
+    ]
+
+    ax1.axvspan(0.8772, 0.87897, color="#E6F4EA", alpha=0.55, zorder=0)
+    ax1.axvline(0.87897, color=CIN_GRAY, ls="--", lw=0.85, zorder=1)
+    ax1.text(0.87735, 14.35, "Sem esquecimento\n(ΔBPB ≤ 0)", fontsize=6.5, color=CIN_GREEN)
+
+    for name, bpb, macro, col, mk, ofs in variants:
+        sz = 95 if mk == "*" else 38
+        ax1.scatter([bpb], [macro], color=col, marker=mk, s=sz, zorder=5, edgecolor="white" if mk != "*" else "#1A202C", lw=0.5)
+        fw = "bold" if name == "V5+ACT-DPO" else "normal"
+        ax1.annotate(name, (bpb, macro), xytext=ofs, textcoords="offset points", fontsize=6.9, fontweight=fw, color=col if fw == "bold" else "#1A202C")
+
+    ax1.set_xlim(0.8772, 0.8852)
+    ax1.set_ylim(13.8, 22.8)
+    ax1.set_xlabel("BPB na Wikipédia PT-BR (menor é melhor)")
+    ax1.set_ylabel("Macro conversação — teste selado (%)")
+    ax1.set_title("A | Fronteira de Pareto (80 casos selados)", loc="left", fontsize=8.3, fontweight="bold")
+    ax1.grid(True, ls=":", alpha=0.45)
+
+    # Panel B: Hygiene counts on 80 sealed test cases
+    labels = ["V0", "V6", "V5", "V2", "V3", "V4", "V5+DPO"]
+    reps = [10, 5, 2, 1, 6, 4, 5]
+    paras = [14, 11, 7, 6, 2, 2, 4]
+    x = np.arange(len(labels))
+    w = 0.36
+    ax2.bar(x - w / 2, reps, width=w, color=CIN_ORANGE, label="Loops de repetição")
+    ax2.bar(x + w / 2, paras, width=w, color=CIN_BLUE, label='Prefixo "Para "')
+    for xi, r, p in zip(x, reps, paras):
+        ax2.text(xi - w / 2, r + 0.35, str(r), ha="center", va="bottom", fontsize=6.6, color="#7B341E")
+        ax2.text(xi + w / 2, p + 0.35, str(p), ha="center", va="bottom", fontsize=6.6, color=CIN_BLUE)
+    ax2.set_xticks(x)
+    ax2.set_xticklabels(labels, fontsize=7.2)
+    ax2.set_ylim(0, 17.5)
+    ax2.set_ylabel("Ocorrências em 80 casos (menor é melhor)")
+    ax2.set_title("B | Higiene conversacional no teste selado", loc="left", fontsize=8.3, fontweight="bold")
+    ax2.legend(frameon=False, fontsize=6.8, loc="upper right")
+    ax2.grid(axis="y", ls=":", alpha=0.45)
+
+    fig.tight_layout(pad=0.55)
+    _save_fig(fig, "pareto_sealed")
+
+
+def make_fig10_ctx8k() -> None:
+    """Fig. 10: 2K -> 8K YaRN + Global-Only LoRA: (A) Recall margin; (B) BPB 2K vs 8K."""
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.15, 2.55), gridspec_kw={"width_ratios": [1.22, 1.0]})
+
+    dists = ["512", "1.280", "2.048", "3.072", "4.096", "6.144", "7.168"]
+    m_before = [7.295, 7.452, 7.380, 7.428, 7.224, 7.705, 7.437]
+    m_after = [9.016, 9.295, 9.287, 9.363, 9.420, 9.601, 9.310]
+    x = np.arange(len(dists))
+
+    ax1.axvspan(1.5, 6.5, color=CIN_LIGHT, alpha=0.55, zorder=0)
+    ax1.text(4.0, 10.35, "Além do contexto original (2.048 tokens)", ha="center", fontsize=6.6, color="#4A5568")
+    ax1.plot(x, m_before, "--o", color=CIN_GRAY, lw=1.3, ms=4.2, label="YaRN zero-shot (0 passos)")
+    ax1.plot(x, m_after, "-s", color=CIN_BLUE, lw=1.7, ms=4.6, label="YaRN + LoRA Global (80 passos)")
+    for xi, ma in zip(x, m_after):
+        ax1.text(xi, ma + 0.18, f"+{ma:.2f}".replace(".", ","), ha="center", va="bottom", fontsize=6.4, fontweight="bold", color=CIN_BLUE)
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(dists, fontsize=7.2)
+    ax1.set_ylim(6.0, 10.85)
+    ax1.set_xlabel("Distância chave–consulta (tokens; 100% acerto em todos)")
+    ax1.set_ylabel("Margem média de logit")
+    ax1.set_title("A | Recordação contrafactual até 7.168 tokens (28× SWA)", loc="left", fontsize=8.1, fontweight="bold")
+    ax1.legend(frameon=False, fontsize=6.8, loc="lower left")
+    ax1.grid(axis="y", ls=":", alpha=0.45)
+
+    # Panel B: BPB at W=2048 vs W=8192
+    conds = ["V5+DPO\n2K orig.", "YaRN 0s\nW=2K", "YaRN 0s\nW=8K", "8K LoRA\nW=2K", "8K LoRA\nW=8K"]
+    bpbs = [0.87822, 0.89341, 0.88608, 0.88334, 0.87712]
+    cols = [CIN_TEAL, CIN_GRAY, "#A0AEC0", CIN_BLUE, CIN_GREEN]
+    xb = np.arange(len(conds))
+    ax2.bar(xb, bpbs, width=0.56, color=cols)
+    for xi, v in zip(xb, bpbs):
+        ax2.text(xi, v + 0.0008, f"{v:.4f}".replace(".", ","), ha="center", va="bottom", fontsize=6.7,
+                 fontweight="bold" if xi == 4 else "normal")
+    ax2.set_xticks(xb)
+    ax2.set_xticklabels(conds, fontsize=6.7)
+    ax2.set_ylim(0.870, 0.899)
+    ax2.set_ylabel("BPB (menor é melhor)")
+    ax2.set_title("B | BPB Wikipédia PT-BR (7 artigos, 312,8 KB)", loc="left", fontsize=8.1, fontweight="bold")
+    ax2.grid(axis="y", ls=":", alpha=0.45)
+
+    fig.tight_layout(pad=0.55)
+    _save_fig(fig, "ctx8k")
+
+
+def make_fig11_plato_scale() -> None:
+    """Fig. 11: N=200 Plato's Key + Closed-Form Engram Write falsification."""
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(7.15, 2.65), gridspec_kw={"width_ratios": [1.18, 1.0]})
+
+    # Panel A: Canonical vs Unseen Paraphrase (60 held-out facts)
+    labels = ["Doador\nQwen2.5", "Baseline\nV5+DPO", "Procrustes\n(k=64)", "Controle\nPermut.", "Controle\nHaar"]
+    canon = [45.0, 40.0, 35.0, 26.7, 16.7]
+    para = [70.0, 45.0, 21.7, np.nan, np.nan]
+    x = np.arange(len(labels))
+    w = 0.36
+
+    ax1.bar(x - w / 2, canon, width=w, color=CIN_BLUE, label="Prompt canônico (60)")
+    for xi, pv in zip(x, para):
+        if not np.isnan(pv):
+            ax1.bar(xi + w / 2, pv, width=w, color=CIN_ORANGE, label="Paráfrase inédita (60)" if xi == 0 else "")
+            ax1.text(xi + w / 2, pv + 1.4, f"{pv:.1f}%".replace(".", ","), ha="center", va="bottom", fontsize=6.5, color="#9C4221", fontweight="bold" if xi == 2 else "normal")
+    for xi, cv in zip(x, canon):
+        ax1.text(xi - w / 2, cv + 1.4, f"{cv:.1f}%".replace(".", ","), ha="center", va="bottom", fontsize=6.5, color=CIN_BLUE)
+
+    ax1.annotate("p = 0,00012\n(+0 / −14)", xy=(2 + w / 2, 23.0), xytext=(2.45, 53.0),
+                 fontsize=6.7, fontweight="bold", color=CIN_RED,
+                 arrowprops=dict(arrowstyle="->", color=CIN_RED, lw=0.8))
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(labels, fontsize=7.0)
+    ax1.set_ylim(0, 82)
+    ax1.set_ylabel("Acerto em 60 fatos de teste (%)")
+    ax1.set_title("A | Transplante em escala (N=200: 140 cal. / 60 teste)", loc="left", fontsize=8.0, fontweight="bold")
+    ax1.legend(frameon=False, fontsize=6.7, loc="upper right")
+    ax1.grid(axis="y", ls=":", alpha=0.45)
+
+    # Panel B: Closed-form Engram L7 write scaling (M = 0, 5, 10, 13 edits)
+    ms = [0, 5, 10, 13]
+    retained = [24, 19, 17, 17]
+    dbpb = [0.0, 0.00114, 0.00216, 0.00234]
+
+    ax2_r = ax2.twinx()
+    l1 = ax2.plot(ms, retained, "-o", color=CIN_BLUE, lw=1.7, ms=5, label="Fatos não-editados retidos (/24)")
+    l2 = ax2_r.plot(ms, [v * 1000 for v in dbpb], "--s", color=CIN_RED, lw=1.6, ms=4.8, label="ΔBPB colateral (×10⁻³)")
+
+    for m, ret in zip(ms, retained):
+        ax2.text(m, ret + 0.45, f"{ret}/24", ha="center", va="bottom", fontsize=6.6, color=CIN_BLUE, fontweight="bold")
+    for m, d in zip(ms[1:], dbpb[1:]):
+        ax2_r.text(m, d * 1000 - 0.18, f"+{d:.4f}".replace(".", ","), ha="center", va="top", fontsize=6.4, color=CIN_RED)
+
+    ax2.text(7.2, 14.2, "Sucesso direto nos editados:\n0/5, 0/10 e 0/13 (0%)", ha="center", va="center",
+             fontsize=6.7, fontweight="bold", color=CIN_RED,
+             bbox=dict(boxstyle="round,pad=0.25", facecolor="#FFF5F5", edgecolor=CIN_RED, lw=0.6))
+
+    ax2.set_xticks(ms)
+    ax2.set_xlim(-0.8, 14.2)
+    ax2.set_ylim(12.2, 26.8)
+    ax2_r.set_ylim(-0.15, 2.95)
+    ax2.set_xlabel("Nº de fatos escritos na Engram L7 (M)")
+    ax2.set_ylabel("Fatos retidos (de 24)", color=CIN_BLUE)
+    ax2_r.set_ylabel("ΔBPB colateral (×10⁻³)", color=CIN_RED)
+    ax2_r.spines["top"].set_visible(False)
+    ax2.set_title("B | Escrita fechada Engram L7 (pinv W_v)", loc="left", fontsize=8.0, fontweight="bold")
+    lines = l1 + l2
+    ax2.legend(lines, [l.get_label() for l in lines], frameon=False, fontsize=6.4,
+               loc="upper center", bbox_to_anchor=(0.48, -0.23), ncol=2)
+    ax2.grid(axis="y", ls=":", alpha=0.45)
+
+    fig.tight_layout(pad=0.55)
+    _save_fig(fig, "plato_scale")
+
+
 def main() -> None:
+    if not _HAS_MATPLOTLIB:
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from generate_figures_svg import generate_all_svgs
+
+        outs = generate_all_svgs()
+        print(
+            f"[generate_figures] matplotlib unavailable ({_MPL_IMPORT_ERROR}); "
+            f"generated {len(outs)} pure-Python vector SVG figures in: {OUT_DIR}"
+        )
+        return
     make_fig1_arquitetura()
     make_fig2_sft_loss()
     make_fig3_bpb()
@@ -371,7 +617,11 @@ def main() -> None:
     make_fig5_recall()
     make_fig6_ablacao()
     make_fig7_plato()
-    print(f"Generated 7 IEEE vector PDF figures in: {OUT_DIR}")
+    make_fig8_probe_speed()
+    make_fig9_pareto_sealed()
+    make_fig10_ctx8k()
+    make_fig11_plato_scale()
+    print(f"Generated 11 IEEE vector PDF (+ PNG) figures in: {OUT_DIR}")
 
 
 if __name__ == "__main__":

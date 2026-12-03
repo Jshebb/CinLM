@@ -29,6 +29,7 @@
 \definecolor{cinGreen}{HTML}{3C8D5A}
 \definecolor{cinGray}{HTML}{8A8F98}
 \definecolor{cinLight}{HTML}{DDE3EC}
+\definecolor{cinRed}{HTML}{C53030}
 
 % ---------- Atalhos ----------
 \newcommand{\mdl}[1]{\texttt{#1}}
@@ -50,7 +51,7 @@ Recife, PE, Brasil\\
 % ---------------------------------------------------------------------
 \begin{otherlanguage}{english}
 \begin{abstract}
-Small language models for Portuguese are usually either dense models trained on hundreds of billions of tokens or multilingual models trained on trillions. We present \textbf{CinLM}, an open-source family of Brazilian Portuguese small language models trained from scratch on a single NVIDIA A100 GPU (Google Colab) and designed to be inspected, edited, and deployed within consumer-GPU memory budgets ($\approx$2.02\,GB in BF16 for the 1B model). CinLM combines (i) sliding-window attention interleaved 3:1 with global grouped-query attention, (ii) an Engram-style hashed $n$-gram memory with a context gate, and (iii) a sparse $\mathrm{ReLU}^2$ mixture-of-experts. Our main model, \mdl{CinLM-1B-A200M} (1.01B total and 204M active parameters per token), was trained on only 2.0B tokens. On a zero-truncation evaluation over six Portuguese Wikipedia articles, it reaches 0.838 bits per byte, better than \mdl{Qwen3-0.6B-Base} (0.896) and \mdl{Qwen2.5-0.5B} (0.926), but behind the Portuguese-specialized \mdl{Tucano-160m} (0.811) and \mdl{Tucano-1b1} (0.672), which saw 85--125$\times$ more tokens. After supervised fine-tuning and a rule-verified preference-optimization loop (SimPO with replay anchors and a calculator tool), Pass@1 on 40 held-out, in-family Portuguese tasks rises from 7.5\% to 65.0\%, at a cost of +2.4\% bits per byte relative to the fine-tuned model. Mechanistic probes show 73.6\% exact-zero activations, associative recall at distances up to 1,280 tokens ($n=4$ counterfactual pairs per distance), and, for a single factual prompt, probability drops of 26\% and 31\% when Engram memory or global attention is ablated. A linear PCA--Procrustes map from \mdl{Qwen2.5-1.5B} raises factual accuracy from 10/30 to 13/30, with the observed gains attributable to shorter answers rather than demonstrated acquisition of new knowledge. Finally, on a fixed 12-prompt open-domain PT-BR chat benchmark executed on consumer hardware (Apple A18 Pro, 8\,GB unified memory, FP16 via MPS), \mdl{CinLM-1B-SFT} runs at 29.4 tokens/s (3.39\,GB peak RSS) with 5/12 full and 3/12 partial answers, whereas \mdl{CinLM-1B-RSI} degrades to 1/12 with 6/10 direct answers collapsing to the prefix ``Para '', exposing template overfitting when preference optimization lacks open-chat anchors. All evaluations are small and preliminary; we report failure modes explicitly, including 4.7$\times$ longer corpus-scoring time than a dense baseline.
+Small language models for Portuguese are usually either dense models trained on hundreds of billions of tokens or multilingual models trained on trillions. We present \textbf{CinLM}, an open-source family of Brazilian Portuguese small language models trained from scratch on a single NVIDIA A100 GPU (Google Colab) and designed to be inspected, edited, and deployed within consumer-GPU memory budgets ($\approx$2.02\,GB in BF16 for the 1B model). CinLM combines (i) sliding-window attention interleaved 3:1 with global grouped-query attention, (ii) an Engram-style hashed $n$-gram memory with a context gate, and (iii) a sparse $\mathrm{ReLU}^2$ mixture-of-experts. Our main model, \mdl{CinLM-1B-A200M} (1.01B total and 204M active parameters per token), was trained on only 2.0B tokens. On a zero-truncation evaluation over six Portuguese Wikipedia articles, it reaches 0.838 bits per byte, better than \mdl{Qwen3-0.6B-Base} (0.896) and \mdl{Qwen2.5-0.5B} (0.926), but behind the Portuguese-specialized \mdl{Tucano-160m} (0.811) and \mdl{Tucano-1b1} (0.672), which saw 85--125$\times$ more tokens. After supervised fine-tuning and a rule-verified preference-optimization loop (SimPO with replay anchors and a calculator tool), Pass@1 on 40 held-out, in-family Portuguese tasks rises from 7.5\% to 65.0\%, at a cost of +2.4\% bits per byte relative to the fine-tuned model. Mechanistic probes show 73.6\% exact-zero activations, associative recall at distances up to 1,280 tokens ($n=4$ counterfactual pairs per distance), and, for a single factual prompt, probability drops of 26\% and 31\% when Engram memory or global attention is ablated. A linear PCA--Procrustes map from \mdl{Qwen2.5-1.5B} raises factual accuracy from 10/30 to 13/30, with the observed gains attributable to shorter answers rather than demonstrated acquisition of new knowledge. Finally, on a fixed 12-prompt open-domain PT-BR chat benchmark executed on consumer hardware (Apple A18 Pro, 8\,GB unified memory, FP16 via MPS), \mdl{CinLM-1B-SFT} runs at 29.4 tokens/s (3.39\,GB peak RSS) with 5/12 full and 3/12 partial answers, whereas \mdl{CinLM-1B-RSI} degrades to 1/12 with 6/10 direct answers collapsing to the prefix ``Para '', exposing template overfitting when preference optimization lacks open-chat anchors. We subsequently extend this investigation on a consumer 12\,GB NVIDIA RTX 5070 Ti GPU (Blackwell, BF16): (a) fusing routed MoE execution with \texttt{torch.\_grouped\_mm} and vectorizing GPU repetition penalty yields a 6.4$\times$ end-to-end evaluation speedup (31.5 to 203.7 tokens/s at $B=32$) with identical BPB; (b) on a new 200-case PT-BR conversational benchmark (120 dev / 80 sealed test across 8 skills), a zero-weight-update feedback probe ($n=99$ failures) shows verbal feedback without demonstration adds only +2.0\,pp over reflection (vs.\ +19.2\,pp with demonstrated solutions), zero-training residual steering degrades performance (16.6\% to 12.2\% dev), and controlled BF16 LoRA tuning selects Expert-Selective LoRA followed by ACT-DPO (\mdl{V5\_ACT\_DPO}) as the sealed-test Pareto winner (21.2\% vs.\ 15.3\% macro, +38.6\% relative, with negative forgetting $\Delta\mathrm{BPB}=-0.0008$); (c) YaRN ($\theta=500\text{k}$) plus LoRA restricted to the five global attention layers (716.8K params, 0.071\%) extends context $4\times$ to 8,192 tokens in 3.75\,GB peak VRAM, achieving 100\% counterfactual recall up to 7,168 tokens ($28\times$ the SWA window) and 0.8771 BPB at $W=8{,}192$; and (d) scaling Plato's Key and closed-form Layer-7 Engram writing to $N=200$ facts (60 test + 60 unseen paraphrases) falsifies both mechanisms on the chat-tuned model: Procrustes alignment degrades unseen paraphrases ($27/60\rightarrow 13/60$, $p=0.00012$), and closed-form Engram edits achieve 0/13 direct hits while eroding unedited retention ($24\rightarrow 17$) and BPB ($\Delta\mathrm{BPB}=+0.00234$). All positive and negative findings are reported explicitly.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -70,9 +71,9 @@ Este relatório descreve o \textbf{CinLM}, uma família de SLMs para o portuguê
   \item \textbf{Observabilidade nativa:} um único fluxo residual aditivo, no qual a contribuição exata de cada componente pode ser lida, atribuída à saída (\textit{direct logit attribution}, DLA~\cite{elhage2021}), zerada ou substituída.
 \end{enumerate}
 
-\textbf{Contribuições.} (i) Um modelo de 1,01\,B de parâmetros totais e 204\,M ativos, treinado com 2,0\,B de \textit{tokens} em uma GPU, que obtém menor BPB que os modelos Qwen avaliados em seis artigos da Wikipédia em português, apesar do menor volume de pré-treino reportado; (ii) um protocolo de avaliação sem truncamento que elimina o viés de comparação entre tokenizadores diferentes; (iii) um laço de pós-treino verificado só por regras determinísticas, sem juiz baseado em LLM; (iv) auditorias mecanísticas e um experimento de transplante de representações entre arquiteturas diferentes.
+\textbf{Contribuições.} (i) Um modelo de 1,01\,B de parâmetros totais e 204\,M ativos, treinado com 2,0\,B de \textit{tokens} em uma GPU, que obtém menor BPB que os modelos Qwen avaliados em seis artigos da Wikipédia em português, apesar do menor volume de pré-treino reportado; (ii) um protocolo de avaliação sem truncamento que elimina o viés de comparação entre tokenizadores diferentes; (iii) um laço de pós-treino verificado só por regras determinísticas, sem juiz baseado em LLM; (iv) auditorias mecanísticas e um experimento de transplante de representações entre arquiteturas diferentes; e (v) uma extensão experimental controlada em GPU doméstica de 12\,GB (RTX 5070 Ti, Seção~\ref{sec:ext_5070ti}) cobrindo aceleração $6{,}4\times$ do MoE em Blackwell, benchmark conversacional PT-BR de 200 casos (120 \textit{dev} / 80 teste selado) com seleção de pós-treino seletivo por especialistas (\mdl{V5\_ACT\_DPO}) sem esquecimento, extensão de contexto $2.048\rightarrow 8.192$ via YaRN + LoRA apenas nas 5 camadas globais, e falseamento em escala ($N=200$) do transplante linear e da escrita fechada no Engram.
 
-Relatamos apenas o que foi implementado e medido até novembro de 2026 (revisão \texttt{56feabf} do repositório). Resultados observados e hipóteses de interpretação são separados ao longo do texto. A Tabela~\ref{tab:glossario} resume os termos técnicos usados.
+Relatamos apenas o que foi implementado e medido até novembro de 2026 (Seções~II--IV sobre a revisão \texttt{56feabf} em A100/Apple A18 Pro; Seção~\ref{sec:ext_5070ti} sobre a revisão \texttt{03835ff} em RTX 5070 Ti). Resultados observados e hipóteses de interpretação são separados ao longo do texto. A Tabela~\ref{tab:glossario} resume os termos técnicos usados.
 
 \begin{table}[t]
 \centering
@@ -691,29 +692,493 @@ Pico de memória RSS do processo & \textbf{3,39 GB} & 3,90 GB \\
 \end{table}
 
 % =====================================================================
+\section{Extensão experimental em GPU doméstica (RTX 5070 Ti)}
+\label{sec:ext_5070ti}
+% =====================================================================
+Para atacar diretamente as limitações abertas nas Seções~IV-B, IV-E e IV-F --- a lentidão da execução esparsa de referência, a degradação conversacional observada após o RSI sem âncoras abertas, o limite de contexto em 2.048 \textit{tokens} e a escala mínima ($n=30$) do transplante/escrita no Engram --- executamos uma campanha experimental controlada (revisão \texttt{03835ff}) inteiramente em hardware doméstico: NVIDIA GeForce RTX 5070 Ti Laptop GPU (12\,GB VRAM, arquitetura Blackwell \texttt{sm\_120}, BF16 nativo), 32\,GB RAM, PyTorch 2.11.0+cu128 e CUDA 12.8. Partimos do \textit{checkpoint} \mdl{CinLM-1B-SFT} (\mdl{sft\_step\_2000\_fp16.pt}, denominado \mdl{V0}) e usamos o modelo local 4-bit \mdl{qwen/qwen3.5-9b} (Apache 2.0, LM Studio, \texttt{reasoning\_effort="none"}) como juiz e sintetizador auxiliar. Os \textit{checkpoints} \mdl{rsi\_round\_2.pt} (\mdl{V1}) e \mdl{ckpt\_step\_400.pt} (núcleo recursivo $R=2$) não estavam presentes neste ambiente local e não foram reavaliados. Toda a suíte unitária expandida (\mdl{tests/test\_cinlm.py} e \mdl{tests/test\_conversation\_bench.py}) passou com 20/20 testes.
+
+\subsection{Perfilamento e aceleração do MoE em Blackwell ($6{,}4\times$)}
+O perfilamento por componente (\mdl{scripts/profile\_cinlm.py}) em BF16 confirmou a hipótese da Seção~IV-B: o laço Python por especialista no MoE, aliado às sincronizações CPU--GPU (\texttt{counts.tolist()}), respondia por \textbf{58,9\%} do tempo de \textit{prefill} ($110{,}5$\,ms de $187{,}6$\,ms em $B=1, T=2.048$, sendo $105{,}3$\,ms no roteador e especialistas roteados) e \textbf{52,6\%} do passo de decodificação em lote $B=32$ ($59{,}7$\,ms de $113{,}4$\,ms).
+
+Implementamos três otimizações sem perda de precisão: (i) substituição do laço por especialista por multiplicação em lote fundida \texttt{torch.\_grouped\_mm} em \mdl{src/cinlm/moe.py}, com cache preguiçoso dos pesos empilhados invalidado automaticamente em atualizações ou modo treino; (ii) recorte direto da janela SWA sem construção de máscara explícita no passo de decodificação $T=1$ (\mdl{src/cinlm/attention.py}); e (iii) penalidade de repetição totalmente vetorizada na GPU via \texttt{scatter\_add\_}, eliminando chamadas \texttt{torch.unique} por linha em \mdl{src/cinlm/model.py}. Como nota empírica de implementação, ativar \texttt{enable\_gqa=True} na SDPA do PyTorch 2.11 no Windows forçou \textit{fallback} lento na atenção global ($9{,}99\,\text{ms}\rightarrow 12.063\,\text{ms}$, $\approx 1.200\times$ mais lento), mantendo-se portanto \texttt{repeat\_interleave}.
+
+Como resume a Fig.~\ref{fig:probe_speed}A, o \textit{prefill} total ($T=2.048$) caiu de $187{,}62$\,ms para $129{,}10$\,ms ($1{,}45\times$), com o sub-bloco MoE roteado reduzido de $105{,}32$\,ms para $54{,}81$\,ms ($1{,}92\times$). Na avaliação ponta a ponta de 120 casos conversacionais ($B=32$, penalidade $1{,}18$), o tempo caiu de \textbf{356,9\,s (31,5 \textit{tokens}/s)} para \textbf{55,8\,s (203,7 \textit{tokens}/s)} --- aceleração real de \textbf{$6{,}4\times$} --- com paridade exata de BPB na Wikipédia PT-BR local (7 artigos, 312.809 bytes: $0{,}87897$ antes vs.\ $0{,}87897$ depois).
+
+\subsection{Benchmark conversacional PT-BR, sonda A/B/C/D e \textit{steering} \mdl{V7}}
+Construímos um benchmark conversacional versionado em PT-BR (\mdl{benchmarks/conversation\_ptbr/}, 200 casos em 8 habilidades: cinco determinísticas --- \mdl{context\_retention}, \mdl{knowledge\_abstention}, \mdl{self\_correction}, \mdl{instruction\_following} e \mdl{multiturn\_consistency} --- e três avaliadas pelo juiz local \mdl{qwen/qwen3.5-9b} --- \mdl{naturalness}, \mdl{clarification\_needed} e \mdl{clarification\_unnecessary}). O conjunto foi dividido em 120 casos de desenvolvimento (\mdl{dev.jsonl}) e 80 casos selados (\mdl{test.jsonl}, \texttt{SHA-256 = 15e1a8fc...}), mantidos fechados durante todo o ajuste e executados uma única vez ao final. Todos os 200 exemplos de referência (\textit{gold}) passam em 100\% das verificações determinísticas. No \mdl{dev.jsonl}, o baseline \mdl{V0} obteve macro \textbf{16,6\%} (24,4\% nas 5 categorias determinísticas; 7,1\% nas 3 categorias do juiz, 42/42 JSONs válidos), com 17 loops de repetição, 1 recusa \textit{boilerplate}, 24 colapsos em ``Para '' e BPB $0{,}8790$ nos 7 artigos locais da Wikipédia PT-BR.
+
+\textbf{Sonda diagnóstica de feedback sem atualizar pesos.} Antes de escolher o método de pós-treino, aplicamos \mdl{scripts/probe\_feedback.py} às 99 falhas estritas do \mdl{V0} no \mdl{dev.jsonl} (160/160 JSONs válidos do juiz), comparando quatro condições em contexto: (A) baseline sem intervenção ($0{,}0\%$ aprovação; $1{,}7\%$ nota média); (B) autorreflexão ($4{,}0\%$, $+4{,}0$\,pp; $0/40$ nas categorias subjetivas); (C) \textit{feedback} específico sem revelar a resposta ($6{,}1\%$, $+2{,}0$\,pp sobre B; $0/40$ subjetivas); e (D) solução demonstrada no contexto ($19{,}2\%$, $+19{,}2$\,pp sobre A; $28{,}8\%$ det., $5{,}0\%$ subj.), conforme a Fig.~\ref{fig:probe_speed}B. O ganho marginal irrisório de feedback verbal sem demonstração ($\Delta_{C-B}=+2{,}0$\,pp) indicou que um modelo de 204\,M de parâmetros ativos não converte crítica abstrata em autoaperfeiçoamento confiável, fundamentando a decisão de descartar SDPO (\mdl{V8}) e priorizar SFT cirúrgico e otimização de preferências.
+
+\textbf{Resultado negativo de \textit{steering} sem treino (\mdl{V7}).} Avaliamos também uma variante sem atualização de pesos ($\|\Delta\mathbf{W}\|_F=0$; \mdl{scripts/eval\_v7\_steering.py}) combinando \textit{abliteration} de posto~1 da direção de recusa e soma direcional de naturalidade nas camadas $\{8,10,12,14,16\}$ ($\alpha=1{,}0$, escolhido em varredura de $\alpha\in\{0; 1{,}0; 2{,}5; 4{,}0\}$). No \mdl{dev.jsonl}, \mdl{V7} \textbf{degradou} a macro de 16,6\% para \textbf{12,2\%} ($-4{,}4$\,pp; Det 16,7\%, Juiz 5,6\%), elevou os loops de 17 para 20, piorou o BPB para $0{,}8834$ e reduziu o índice de Pareto $J = \text{Macro} - \max(0, \Delta\text{BPB})$ de $0{,}1655$ para \textbf{0,1171}. Intervenções lineares aditivas no fluxo residual mostraram-se insuficientes para corrigir o comportamento conversacional.
+
+% ---------------- FIGURA 8: Aceleracao Blackwell + Sonda ABCD ----------------
+\begin{figure*}[t]
+\centering
+\begin{minipage}[t]{0.52\textwidth}
+\centering
+\begin{tikzpicture}
+  \begin{axis}[
+    xbar, bar width=6.2pt,
+    width=0.98\linewidth, height=4.5cm,
+    xmin=0, xmax=175,
+    ytick={1,2,3},
+    yticklabels={{Prefill total\\($B{=}1, T{=}2.048$)},{MoE roteado\\($T{=}2.048$)},{Avaliação \textit{dev}\\(120 casos, $B{=}32$)}},
+    y tick label style={align=right, font=\scriptsize},
+    xtick={0,25,50,75,100},
+    xticklabels={0\%,25\%,50\%,75\%,100\%},
+    xlabel={Tempo relativo ao baseline (\%)},
+    title={\textbf{A \textbar{} Aceleração na RTX 5070 Ti (BF16, BPB idêntico)}},
+    title style={anchor=west, at={(0,1.02)}, font=\footnotesize},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    xmajorgrids=true, grid style={dotted, black!25},
+    enlarge y limits=0.25,
+    legend style={font=\tiny, draw=none, fill=none, at={(0.98,0.03)}, anchor=south east},
+  ]
+    \addplot[fill=cinLight, draw=black!50, bar shift=3.5pt] coordinates {(100,3) (100,2) (100,1)};
+    \addlegendentry{Referência PyTorch}
+    \addplot[fill=cinBlue, draw=none, bar shift=-3.5pt] coordinates {(15.64,3) (52.04,2) (68.81,1)};
+    \addlegendentry{Otimizado (\texttt{\_grouped\_mm})}
+    \node[anchor=west, font=\tiny, text=black!65] at (axis cs:102,3.15) {356,9\,s (31,5 tok/s)};
+    \node[anchor=west, font=\tiny\bfseries, text=cinBlue] at (axis cs:18,2.82) {55,8\,s (\textbf{6,4$\times$} \textbar{} 203,7 tok/s)};
+    \node[anchor=west, font=\tiny, text=black!65] at (axis cs:102,2.15) {105,3\,ms};
+    \node[anchor=west, font=\tiny\bfseries, text=cinBlue] at (axis cs:54,1.82) {54,8\,ms (1,92$\times$)};
+    \node[anchor=west, font=\tiny, text=black!65] at (axis cs:102,1.15) {187,6\,ms};
+    \node[anchor=west, font=\tiny\bfseries, text=cinBlue] at (axis cs:71,0.82) {129,1\,ms (1,45$\times$)};
+  \end{axis}
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.46\textwidth}
+\centering
+\begin{tikzpicture}
+  \begin{axis}[
+    ybar, bar width=10pt,
+    width=0.98\linewidth, height=4.5cm,
+    xmin=-0.55, xmax=3.55, ymin=0, ymax=29.5,
+    xtick={0,1,2,3},
+    xticklabels={{A\\Baseline},{B\\Reflexão},{C\\Feedback\\s/ solução},{D\\Solução\\demonstrada}},
+    x tick label style={align=center, font=\scriptsize},
+    ytick={0,5,10,15,20,25},
+    ylabel={Desempenho em 99 falhas (\%)},
+    title={\textbf{B \textbar{} Sonda de feedback A/B/C/D (pesos congelados)}},
+    title style={anchor=west, at={(0,1.02)}, font=\footnotesize},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    ymajorgrids=true, grid style={dotted, black!25},
+    legend style={font=\tiny, draw=none, fill=none, at={(0.02,0.98)}, anchor=north west},
+  ]
+    \addplot[fill=cinBlue, draw=none] coordinates {(0,0.0) (1,4.04) (2,6.06) (3,19.19)};
+    \addlegendentry{Taxa de aprovação (\%)}
+    \addplot[fill=cinLight, draw=black!50] coordinates {(0,1.68) (1,5.72) (2,7.74) (3,22.90)};
+    \addlegendentry{Nota média (\%)}
+    \node[anchor=south, font=\tiny\bfseries, text=cinBlue] at (axis cs:-0.16,0.3) {0,0};
+    \node[anchor=south, font=\tiny\bfseries, text=cinBlue] at (axis cs:0.84,4.3) {4,0};
+    \node[anchor=south, font=\tiny\bfseries, text=cinOrange] at (axis cs:1.84,6.4) {6,1};
+    \node[anchor=south, font=\tiny\bfseries, text=cinGreen] at (axis cs:2.84,19.5) {19,2};
+    \node[anchor=south, font=\tiny, text=black!65] at (axis cs:0.18,2.0) {1,7};
+    \node[anchor=south, font=\tiny, text=black!65] at (axis cs:1.18,6.0) {5,7};
+    \node[anchor=south, font=\tiny, text=black!65] at (axis cs:2.18,8.0) {7,7};
+    \node[anchor=south, font=\tiny, text=black!65] at (axis cs:3.18,23.2) {22,9};
+    \node[anchor=center, align=center, font=\tiny, text=cinOrange] at (axis cs:1.15,17.2) {$\Delta_{C-B}=+2{,}0$\,pp\\(SDPO descartado)};
+    \draw[->, cinOrange, line width=0.65pt] (axis cs:1.45,14.5) -- (axis cs:1.82,9.2);
+  \end{axis}
+\end{tikzpicture}
+\end{minipage}
+\caption{(A) Redução de latência na RTX 5070 Ti (BF16) com \texttt{torch.\_grouped\_mm} no MoE e penalidade de repetição vetorizada na GPU, mantendo BPB idêntico ($0{,}8790$). (B) Sonda diagnóstica sem atualização de pesos em 99 falhas estritas do \mdl{V0} no \mdl{dev.jsonl}: apenas demonstração direta (D) recupera substancialmente ($+19{,}2$\,pp).}
+\label{fig:probe_speed}
+\end{figure*}
+
+\subsection{Pós-treino conversacional controlado (\mdl{V2}--\mdl{V6}) e teste selado}
+Construímos um conjunto limpo de 1.569 diálogos em PT-BR (\mdl{data/conv\_ptbr\_train.jsonl}, 100\% Apache 2.0: 999 âncoras filtradas de \mdl{gigaverbo-v2-sft} + 570 diálogos sintetizados por \mdl{qwen/qwen3.5-9b} com sobreamostragem $2\times$ nas 8 habilidades e 0\% de sobreposição com \mdl{dev.jsonl}) e coletamos 84 pares \textit{on-policy} verificados (\mdl{data/act\_pairs.jsonl}) em 86 \textit{prompts} disjuntos. Implementamos LoRA nativo em PyTorch (\mdl{src/cinlm/lora.py}) e comparamos seis estratégias em BF16 na RTX 5070 Ti (pico de 2,91 a 8,38\,GB de VRAM):
+\begin{itemize}
+  \item \mdl{V2} (\textit{Broad LoRA SFT}, $r=16$ em Atenção + Especialista compartilhado + Engram; 2,95\,M de parâmetros = 0,29\%, 197 passos, $\|\Delta\mathbf{W}\|_F=1{,}75$);
+  \item \mdl{V3} (\textit{ACT-DPO}~\cite{dpo2023} sobre \mdl{V2}, $\beta=0{,}1$, âncora NLL $0{,}15$, 32 passos; verificado em 3 sementes \{42, 123, 999\} no \mdl{dev}: macro $23{,}6\%\pm 1{,}5\%$, juiz $16{,}2\%\pm 0{,}5\%$, BPB $0{,}8832\pm 0{,}0002$);
+  \item \mdl{V4} (\textit{ACT-SimPO} + âncoras de conversa aberta sobre \mdl{V2}, $\beta=2{,}0$, $\gamma=0{,}5$, NLL $0{,}35$);
+  \item \mdl{V5} (\textit{Expert-Selective LoRA}: sonda os 4 de 16 especialistas roteados mais ativos por camada em \textit{tokens} do assistente e aplica LoRA $r=16$ \emph{apenas} nesses 4 especialistas --- 6,55\,M de parâmetros = 0,65\%, congelando Atenção, Engram e os demais 12 especialistas; pico 2,91\,GB VRAM);
+  \item \mdl{V5\_ACT\_DPO} (híbrido: etapa SFT de \mdl{V5} em 4/16 especialistas roteados [6,55\,M = 0,65\%], seguida de ACT-DPO com LoRA amplo $r=16$ por 32 passos [2,95\,M = 0,29\%, $\|\Delta\mathbf{W}\|_F=0{,}47$ sobre \mdl{V5}; total $\|\Delta\mathbf{W}\|_F=3{,}08$ vs.\ \mdl{V0}, união de 0,94\% dos parâmetros]);
+  \item \mdl{V6} (\textit{Router-Only}: destrava apenas os 20 roteadores do MoE --- 245.760 parâmetros = 0,024\% do modelo).
+\end{itemize}
+
+A Tabela~\ref{tab:sealed_conv} e a Fig.~\ref{fig:pareto_sealed} apresentam a avaliação única de todas as variantes no conjunto selado \mdl{test.jsonl} (80 casos inéditos, 196/196 JSONs válidos do juiz). O híbrido \textbf{\mdl{V5\_ACT\_DPO}} venceu tanto em qualidade conversacional (\textbf{21,2\%} macro, $+5{,}90$\,pp ou $+38{,}6\%$ relativo sobre \mdl{V0}; IC 95\% por \textit{bootstrap} estratificado de 10.000 amostras: $[+0{,}35;\,+12{,}50]$\,pp, $p_{\text{boot}}=0{,}0183$ unilateral; 21,2\% Det; 22,6\% Juiz) quanto na fronteira de Pareto (\textbf{$J=0{,}2118$}), reduzindo os loops à metade ($10\rightarrow 5$) e o colapso em ``Para '' em 71\% ($14\rightarrow 4$; 12 corrigidos vs.\ 2 novos, McNemar exato \textbf{$p=0{,}0129$}) com \textbf{esquecimento negativo} na Wikipédia PT-BR local (\textbf{BPB $0{,}8782$}, $\Delta\text{BPB}=-0{,}0008$). Na aprovação estrita binária ($10/80\rightarrow 15/80$: 6 ganhos vs.\ 1 perda), o teste exato bilateral de McNemar resulta em $p=0{,}1250$, confirmando que, embora a melhora contínua de macro e de higiene seja estatisticamente sustentada, a amostra de 80 itens ainda tem poder limitado para aprovação binária estrita. Crucialmente, \mdl{V5\_ACT\_DPO} foi a \emph{única} variante a melhorar \mdl{context\_retention} fora da amostra ($16{,}7\%\rightarrow 25{,}0\%$), enquanto liderou \mdl{clarification\_needed} ($8{,}3\%$) e \mdl{self\_correction} ($12{,}5\%$). Em contraste, os modelos que alteraram a atenção na etapa SFT (\mdl{V2}, \mdl{V3}, \mdl{V4}) sofreram deriva de BPB ($+0{,}0042$ a $+0{,}0052$) e queda em \mdl{context\_retention} ($16{,}7\%\rightarrow 0{,}0\text{--}8{,}3\%$). Até mesmo \mdl{V6}, ajustando só 0,024\% dos pesos (roteadores), ganhou $+1{,}7$\,pp no teste selado com $\Delta\text{BPB}=+0{,}0002$. O campeão \mdl{V5\_ACT\_DPO} foi exportado em BF16 \texttt{safetensors} (1,92\,GB, Apache 2.0).
+
+\begin{table}[t]
+\centering
+\caption{Avaliação única no teste selado PT-BR (80 casos inéditos, \texttt{SHA-256 = 15e1a8fc...}) e Wikipédia PT-BR local (7 artigos, 312,8\,KB)}
+\label{tab:sealed_conv}
+\footnotesize
+\setlength{\tabcolsep}{2.4pt}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+\textbf{Variante} & \textbf{Par.\ (\%)} & \textbf{Macro} & \textbf{Det/Juiz} & \textbf{Rep} & \textbf{Para} & \textbf{BPB}\,$\downarrow$ & \textbf{Pareto $J$}\,$\uparrow$ \\
+\midrule
+\mdl{V0\_SFT\_Base} & 0,00 & 15,3\% & 15,4 / 16,7 & 10 & 14 & 0,8790 & 0,1528 \\
+\mdl{V6\_Router} & 0,02 & 17,0\% & 19,2 / 15,5 & 5 & 11 & 0,8792 & 0,1700 \\
+\mdl{V5\_ExpLoRA} & 0,65 & 18,1\% & 19,2 / 19,1 & 2 & 7 & 0,8788 & 0,1805 \\
+\mdl{V3\_ACT\_DPO} & 0,29 & 18,2\% & 17,3 / 21,4 & 6 & \textbf{2} & 0,8832 & 0,1781 \\
+\mdl{V2\_BroadSFT} & 0,29 & 20,0\% & 19,2 / 22,6 & \textbf{1} & 6 & 0,8841 & 0,1945 \\
+\mdl{V4\_SimPO} & 0,29 & 20,7\% & 21,2 / 20,2 & 4 & \textbf{2} & 0,8837 & 0,2019 \\
+\midrule
+\textbf{\mdl{V5\_ACT\_DPO}} & 0,65$^{\ast}$ & \textbf{21,2\%} & \textbf{21,2 / 22,6} & 5 & 4 & \textbf{0,8782} & \textbf{0,2118} \\
+\bottomrule
+\multicolumn{8}{@{}p{0.96\columnwidth}@{}}{\scriptsize $J = \text{Macro} - \max(0, \mathrm{BPB} - 0{,}8790)$. Todas as variantes tiveram 0 recusas \textit{boilerplate} no teste selado. $^{\ast}$Etapa SFT em 4/16 especialistas roteados (0,65\%) seguida de ACT-DPO LoRA amplo $r=16$ (0,29\%; união de 0,94\% dos pesos). No \mdl{dev.jsonl} (120 casos), \mdl{V7} (steering sem treino) obteve 12,2\% macro e $J=0{,}1171$ e foi descartado antes do teste selado.}
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+% ---------------- FIGURA 9: Pareto + Higiene no teste selado ----------------
+\begin{figure*}[t]
+\centering
+\begin{minipage}[t]{0.51\textwidth}
+\centering
+\begin{tikzpicture}
+  \begin{axis}[
+    width=0.98\linewidth, height=4.7cm,
+    xmin=0.8772, xmax=0.8852, ymin=13.8, ymax=22.8,
+    xtick={0.878,0.880,0.882,0.884},
+    x tick label style={/pgf/number format/fixed, /pgf/number format/precision=3, /pgf/number format/use comma},
+    ytick={14,16,18,20,22},
+    xlabel={BPB na Wikipédia PT-BR (menor é melhor)},
+    ylabel={Macro conversação --- selado (\%)},
+    title={\textbf{A \textbar{} Fronteira de Pareto (80 casos selados)}},
+    title style={anchor=west, at={(0,1.02)}, font=\footnotesize},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    grid=major, grid style={dotted, black!25},
+  ]
+    \fill[cinGreen!12] (axis cs:0.8772,13.8) rectangle (axis cs:0.87897,22.8);
+    \draw[dashed, cinGray, line width=0.75pt] (axis cs:0.87897,13.8) -- (axis cs:0.87897,22.8);
+    \node[anchor=south west, align=left, font=\tiny, text=cinGreen] at (axis cs:0.8773,14.1) {Sem esquecimento\\($\Delta\text{BPB}\le 0$)};
+
+    \addplot[only marks, mark=*, mark size=2.3pt, color=cinGray] coordinates {(0.87897,15.28)};
+    \addplot[only marks, mark=triangle*, mark size=2.6pt, color=cinTeal] coordinates {(0.87916,17.01)};
+    \addplot[only marks, mark=square*, mark size=2.3pt, color=cinTeal] coordinates {(0.87881,18.06)};
+    \addplot[only marks, mark=star, mark size=3.6pt, color=cinGreen, line width=0.9pt] coordinates {(0.87822,21.18)};
+    \addplot[only marks, mark=diamond*, mark size=2.5pt, color=cinOrange] coordinates {(0.88321,18.23)};
+    \addplot[only marks, mark=*, mark size=2.3pt, color=cinBlue] coordinates {(0.88415,19.96)};
+    \addplot[only marks, mark=square*, mark size=2.3pt, color=cinBlue] coordinates {(0.88367,20.66)};
+
+    \node[anchor=west, font=\tiny] at (axis cs:0.8792,15.25) {V0 Base};
+    \node[anchor=west, font=\tiny] at (axis cs:0.8794,16.95) {V6 Router};
+    \node[anchor=west, font=\tiny] at (axis cs:0.8791,18.15) {V5 Exp-LoRA};
+    \node[anchor=west, font=\tiny\bfseries, text=cinGreen] at (axis cs:0.8785,21.35) {V5\_ACT\_DPO};
+    \node[anchor=east, font=\tiny] at (axis cs:0.8830,17.75) {V3 ACT-DPO};
+    \node[anchor=east, font=\tiny] at (axis cs:0.8839,19.70) {V2 Broad SFT};
+    \node[anchor=east, font=\tiny] at (axis cs:0.8834,21.10) {V4 SimPO};
+  \end{axis}
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.47\textwidth}
+\centering
+\begin{tikzpicture}
+  \begin{axis}[
+    ybar, bar width=6.2pt,
+    width=0.98\linewidth, height=4.7cm,
+    xmin=-0.6, xmax=6.6, ymin=0, ymax=17.5,
+    xtick={0,1,2,3,4,5,6},
+    xticklabels={{V0},{V6},{V5},{V2},{V3},{V4},{V5+DPO}},
+    ytick={0,5,10,15},
+    ylabel={Ocorrências em 80 casos ($\downarrow$)},
+    title={\textbf{B \textbar{} Higiene conversacional (teste selado)}},
+    title style={anchor=west, at={(0,1.02)}, font=\footnotesize},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    ymajorgrids=true, grid style={dotted, black!25},
+    legend style={font=\tiny, draw=none, fill=none, at={(0.98,0.98)}, anchor=north east},
+  ]
+    \addplot[fill=cinOrange, draw=none] coordinates {(0,10) (1,5) (2,2) (3,1) (4,6) (5,4) (6,5)};
+    \addlegendentry{Loops de repetição}
+    \addplot[fill=cinBlue, draw=none] coordinates {(0,14) (1,11) (2,7) (3,6) (4,2) (5,2) (6,4)};
+    \addlegendentry{Prefixo ``Para ''}
+    \node[anchor=south, font=\tiny, text=cinOrange] at (axis cs:-0.18,10.1) {10};
+    \node[anchor=south, font=\tiny, text=cinBlue] at (axis cs:0.18,14.1) {14};
+    \node[anchor=south, font=\tiny, text=cinOrange] at (axis cs:0.82,5.1) {5};
+    \node[anchor=south, font=\tiny, text=cinBlue] at (axis cs:1.18,11.1) {11};
+    \node[anchor=south, font=\tiny, text=cinOrange] at (axis cs:1.82,2.1) {2};
+    \node[anchor=south, font=\tiny, text=cinBlue] at (axis cs:2.18,7.1) {7};
+    \node[anchor=south, font=\tiny, text=cinOrange] at (axis cs:2.82,1.1) {1};
+    \node[anchor=south, font=\tiny, text=cinBlue] at (axis cs:3.18,6.1) {6};
+    \node[anchor=south, font=\tiny, text=cinOrange] at (axis cs:3.82,6.1) {6};
+    \node[anchor=south, font=\tiny, text=cinBlue] at (axis cs:4.18,2.1) {2};
+    \node[anchor=south, font=\tiny, text=cinOrange] at (axis cs:4.82,4.1) {4};
+    \node[anchor=south, font=\tiny, text=cinBlue] at (axis cs:5.18,2.1) {2};
+    \node[anchor=south, font=\tiny, text=cinOrange] at (axis cs:5.82,5.1) {5};
+    \node[anchor=south, font=\tiny, text=cinBlue] at (axis cs:6.18,4.1) {4};
+  \end{axis}
+\end{tikzpicture}
+\end{minipage}
+\caption{Avaliação única no teste selado PT-BR (80 casos inéditos). (A) \mdl{V5\_ACT\_DPO} domina estritamente a fronteira de Pareto ($21{,}2\%$ macro com BPB $0{,}8782$, abaixo do baseline \mdl{V0}). (B) Redução simultânea de loops de repetição e do colapso no prefixo ``Para ''.}
+\label{fig:pareto_sealed}
+\end{figure*}
+
+\subsection{Extensão de contexto $2.048 \rightarrow 8.192$ via YaRN e LoRA global}
+Como 15 das 20 camadas do CinLM usam atenção local SWA ($w=256$), a extensão de contexto $4\times$ exige adaptar apenas a codificação posicional e as \textbf{5 camadas globais} ($\ell\in\{3,7,11,15,19\}$). Aplicamos YaRN NTK-by-parts~\cite{yarn2023} ($\theta=500.000$, fator $4{,}0$) sobre \mdl{V5\_ACT\_DPO} e treinamos LoRA $r=16$~\cite{lora2022} exclusivamente nas projeções $q/k/v/o$ dessas 5 camadas (\textbf{716.800 parâmetros = 0,071\%} do modelo; \mdl{scripts/extend\_context\_8k.py}) por 80 passos (1,34\,M de \textit{tokens} longos da Wikipédia PT-BR, pico de \textbf{3,75\,GB de VRAM}, $\|\Delta\mathbf{W}\|_F=1{,}2013$).
+
+Como ilustra a Fig.~\ref{fig:ctx8k}, aplicar YaRN \textit{zero-shot} elevou inicialmente o BPB no corpus local de 7 artigos (312,8\,KB) de $0{,}8782$ para $0{,}8934$ ($W=2.048$) e $0{,}8861$ ($W=8.192$). Após os 80 passos de LoRA global, o BPB em $W=2.048$ caiu para $0{,}8833$ ($+0{,}0051$ frente ao 2K pré-YaRN) e em \textbf{$W=8.192$ atingiu $0{,}8771$} --- o menor BPB entre todas as variantes pós-treinadas avaliadas nesse mesmo corpus de 7 artigos (nota metodológica: valores sobre 7 artigos / 312,8\,KB não são diretamente comparáveis aos 6 artigos / 204\,KB da Tabela~\ref{tab:bpb_wiki}). Na recordação associativa contrafactual ($n=6$ pares por distância, de 512 a \textbf{7.168 \textit{tokens}} --- até \textbf{$28\times$ a janela SWA}), o modelo obteve \textbf{100,0\% de acerto bilateral} em todas as 7 distâncias, elevando a margem média de logit de $+7{,}22\text{--}+7{,}71$ (\textit{zero-shot}) para \textbf{$+9{,}02\text{--}+9{,}60$} ($+9{,}31$ a 7.168 \textit{tokens}). Para preservar a integridade de execução única do \mdl{test.jsonl} selado, a variante 8K não foi reavaliada no conjunto conversacional selado.
+
+% ---------------- FIGURA 10: Extensao 8K YaRN + LoRA Global ----------------
+\begin{figure*}[t]
+\centering
+\begin{minipage}[t]{0.54\textwidth}
+\centering
+\begin{tikzpicture}
+  \begin{axis}[
+    width=0.98\linewidth, height=4.4cm,
+    xmin=-0.35, xmax=6.35, ymin=6.0, ymax=10.6,
+    xtick={0,1,2,3,4,5,6},
+    xticklabels={{512},{1.280},{2.048},{3.072},{4.096},{6.144},{7.168}},
+    ytick={6,7,8,9,10},
+    xlabel={Distância chave--consulta (\textit{tokens}; 100\% acerto em todas)},
+    ylabel={Margem média de logit},
+    title={\textbf{A \textbar{} Recordação contrafactual até 7.168 \textit{tokens} ($28\times$ SWA)}},
+    title style={anchor=west, at={(0,1.02)}, font=\footnotesize},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    ymajorgrids=true, grid style={dotted, black!25},
+    legend style={font=\tiny, draw=none, fill=none, at={(0.02,0.03)}, anchor=south west},
+  ]
+    \fill[cinLight!65] (axis cs:1.5,6.0) rectangle (axis cs:6.35,10.6);
+    \node[anchor=north, font=\tiny, text=black!65] at (axis cs:3.95,10.50) {Além do contexto original de 2.048 \textit{tokens}};
+    \addplot[color=cinGray, dashed, line width=1.0pt, mark=*, mark size=1.6pt] coordinates {
+      (0,7.295) (1,7.452) (2,7.380) (3,7.428) (4,7.224) (5,7.705) (6,7.437)
+    };
+    \addlegendentry{YaRN \textit{zero-shot} (0 passos)}
+    \addplot[color=cinBlue, line width=1.25pt, mark=square*, mark size=1.7pt] coordinates {
+      (0,9.016) (1,9.295) (2,9.287) (3,9.363) (4,9.420) (5,9.601) (6,9.310)
+    };
+    \addlegendentry{YaRN + LoRA Global (80 passos, 0,071\%)}
+    \node[anchor=south, font=\tiny\bfseries, text=cinBlue] at (axis cs:0,9.12) {+9,02};
+    \node[anchor=south, font=\tiny\bfseries, text=cinBlue] at (axis cs:2,9.38) {+9,29};
+    \node[anchor=south, font=\tiny\bfseries, text=cinBlue] at (axis cs:5,9.68) {+9,60};
+    \node[anchor=south, font=\tiny\bfseries, text=cinBlue] at (axis cs:6,9.40) {+9,31};
+  \end{axis}
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.44\textwidth}
+\centering
+\begin{tikzpicture}
+  \begin{axis}[
+    ybar, bar width=15pt,
+    width=0.98\linewidth, height=4.4cm,
+    xmin=-0.6, xmax=4.6, ymin=0.870, ymax=0.899,
+    xtick={0,1,2,3,4},
+    xticklabels={{V5+DPO\\2K orig.},{YaRN 0-sh.\\$W{=}2\text{K}$},{YaRN 0-sh.\\$W{=}8\text{K}$},{8K LoRA\\$W{=}2\text{K}$},{8K LoRA\\$W{=}8\text{K}$}},
+    x tick label style={align=center, font=\tiny},
+    ytick={0.875,0.880,0.885,0.890,0.895},
+    y tick label style={/pgf/number format/fixed, /pgf/number format/precision=3, /pgf/number format/use comma},
+    ylabel={BPB ($\downarrow$)},
+    title={\textbf{B \textbar{} BPB Wikipédia PT-BR (7 artigos)}},
+    title style={anchor=west, at={(0,1.02)}, font=\footnotesize},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    ymajorgrids=true, grid style={dotted, black!25},
+  ]
+    \addplot[fill=cinTeal, draw=none] coordinates {(0,0.87822)};
+    \addplot[fill=cinGray, draw=none] coordinates {(1,0.89341) (2,0.88608)};
+    \addplot[fill=cinBlue, draw=none] coordinates {(3,0.88334)};
+    \addplot[fill=cinGreen, draw=none] coordinates {(4,0.87712)};
+    \node[anchor=south, font=\tiny] at (axis cs:0,0.8787) {0,8782};
+    \node[anchor=south, font=\tiny] at (axis cs:1,0.8939) {0,8934};
+    \node[anchor=south, font=\tiny] at (axis cs:2,0.8866) {0,8861};
+    \node[anchor=south, font=\tiny] at (axis cs:3,0.8838) {0,8833};
+    \node[anchor=south, font=\tiny\bfseries, text=cinGreen] at (axis cs:4,0.8776) {0,8771};
+  \end{axis}
+\end{tikzpicture}
+\end{minipage}
+\caption{Extensão de contexto de 2.048 para 8.192 \textit{tokens} com YaRN ($\theta=500\text{k}$) + LoRA apenas nas 5 camadas globais (716,8\,K parâmetros, 3,75\,GB pico VRAM). (A) 100\% de acerto contrafactual até 7.168 \textit{tokens} com elevação da margem de logit. (B) BPB em $W=8.192$ atinge 0,8771, superando o modelo 2K original (0,8782).}
+\label{fig:ctx8k}
+\end{figure*}
+
+\subsection{Plato's Key e escrita fechada no Engram em escala ($N=200$)}
+Para resolver a Limitação~6 da versão preliminar ($n=30$, sem paráfrases nem medição de $\Delta\text{BPB}$), escalamos o protocolo para \textbf{$N=200$ fatos} (140 de calibração e 60 de teste), pareando cada fato de teste a uma \textbf{paráfrase inédita} (260 \textit{prompts} totais; \mdl{scripts/platos\_key\_scale.py}), entre \mdl{Qwen/Qwen2.5-1.5B} (L12) e \mdl{V5\_ACT\_DPO} (L5; escrita fechada na Engram L7, $k=64$, $\beta=0{,}75$). Ressalva metodológica: enquanto o piloto $n=30$ (Seção~IV-E) utilizou o receptor pré-treinado \mdl{CinLM-1B-Base}, esta avaliação em escala testou o receptor pós-treinado \mdl{V5\_ACT\_DPO} (regime real de implantação); uma réplica equivalente sobre o modelo base puro permanece desejável.
+
+A Tabela~\ref{tab:plato_scale} e a Fig.~\ref{fig:plato_scale} documentam um \textbf{resultado negativo robusto} que falseia ambos os mecanismos ingênuos no modelo ajustado para chat:
+\begin{enumerate}
+  \item \textbf{Sobreajuste ao molde no transplante linear:} enquanto o baseline \mdl{V5\_ACT\_DPO} acertou 24/60 (40,0\%) nos \textit{prompts} canônicos e 27/60 (45,0\%) nas paráfrases (doador: 27/60 e 42/60), o transplante PCA-Procrustes não superou o baseline no canônico ($21/60$, $+2/-5$, McNemar exato $p=0{,}4531$) e \textbf{colapsou nas paráfrases inéditas} ($27/60\rightarrow 13/60$, $+0/-14$, McNemar exato \textbf{$p=0{,}00012$}).
+  \item \textbf{Ineficácia e dano colateral da escrita fechada $\mathbf{W}_v^+$:} ao escrever $M\in\{5, 10, 13\}$ fatos conhecidos pelo doador e errados pelo receptor diretamente na camada Engram~7 (sem doador), o sucesso direto nos fatos editados foi \textbf{0/5, 0/10 e 0/13 (0,0\%)}, enquanto a retenção dos 24 fatos já conhecidos caiu de $24/24$ para $19/24$ ($M=5$) e $17/24$ ($M=10, 13$), acompanhada de deriva monotônica no BPB da Wikipédia PT-BR ($\Delta\text{BPB} = +0{,}00114\rightarrow +0{,}00216\rightarrow +0{,}00234$). A omissão do ramo causal \texttt{Conv1d} e as colisões de \textit{hash} em $n$-gramas funcionais compartilhados (``é'', ``de'', ``do'') explicam a degradação colateral.
+\end{enumerate}
+
+\begin{table}[t]
+\centering
+\caption{Plato's Key e escrita fechada na Engram L7 em escala ($N=200$: 140 calibração / 60 teste + 60 paráfrases inéditas; receptor \mdl{V5\_ACT\_DPO})}
+\label{tab:plato_scale}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{adjustbox}{max width=\columnwidth}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Condição} & \textbf{Canônico} & \textbf{Paráfrase} & \textbf{Edit.\ / Ret.} & \textbf{$\Delta$BPB}\,$\downarrow$ \\
+\midrule
+Doador (\mdl{Qwen2.5-1.5B}) & 27 / 60 & 42 / 60 & --- & --- \\
+Baseline (\mdl{V5\_ACT\_DPO}) & \textbf{24 / 60} & \textbf{27 / 60} & --- / 24/24 & 0,00000 \\
+Procrustes ($k=64$) & 21 / 60$^{\dagger}$ & 13 / 60$^{\ddagger}$ & --- & --- \\
+Controle: permutado / Haar & 16 / 10 & --- & --- & --- \\
+\midrule
+Engram L7 ($M=5$ edições) & 19 / 60 & 25 / 60 & 0/5 \textbar{} 19/24 & +0,00114 \\
+Engram L7 ($M=10$ edições) & 17 / 60 & 23 / 60 & 0/10 \textbar{} 17/24 & +0,00216 \\
+Engram L7 ($M=13$ edições) & 17 / 60 & 22 / 60 & 0/13 \textbar{} 17/24 & +0,00234 \\
+\bottomrule
+\multicolumn{5}{@{}p{0.95\columnwidth}@{}}{\scriptsize BPB baseline: $0{,}87822$. $^{\dagger}$McNemar exato $p=0{,}4531$ ($+2/-5$). $^{\ddagger}$McNemar exato $p=0{,}00012$ ($+0/-14$). Na coluna Edit./Ret., mostra-se acerto direto nos $M$ fatos editados e retenção dos 24 fatos já conhecidos.}
+\end{tabular}
+\end{adjustbox}
+\end{table}
+
+% ---------------- FIGURA 11: Plato's Key N=200 + Engram L7 ----------------
+\begin{figure*}[t]
+\centering
+\begin{minipage}[t]{0.53\textwidth}
+\centering
+\begin{tikzpicture}
+  \begin{axis}[
+    ybar, bar width=8pt,
+    width=0.98\linewidth, height=4.4cm,
+    xmin=-0.6, xmax=4.6, ymin=0, ymax=82,
+    xtick={0,1,2,3,4},
+    xticklabels={{Doador\\Qwen2.5},{Baseline\\V5+DPO},{Procrustes\\($k{=}64$)},{Controle\\Permut.},{Controle\\Haar}},
+    x tick label style={align=center, font=\tiny},
+    ytick={0,20,40,60,80},
+    ylabel={Acerto em 60 fatos (\%)},
+    title={\textbf{A \textbar{} Transplante em escala ($N=200$)}},
+    title style={anchor=west, at={(0,1.02)}, font=\footnotesize},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis lines*=left,
+    ymajorgrids=true, grid style={dotted, black!25},
+    legend style={font=\tiny, draw=none, fill=none, at={(0.98,0.98)}, anchor=north east},
+  ]
+    \addplot[fill=cinBlue, draw=none] coordinates {(0,45.0) (1,40.0) (2,35.0) (3,26.7) (4,16.7)};
+    \addlegendentry{Canônico (60)}
+    \addplot[fill=cinOrange, draw=none] coordinates {(0,70.0) (1,45.0) (2,21.7)};
+    \addlegendentry{Paráfrase inédita (60)}
+    \node[anchor=south, font=\tiny, text=cinBlue] at (axis cs:-0.18,45.5) {45,0};
+    \node[anchor=south, font=\tiny, text=cinOrange] at (axis cs:0.18,70.5) {70,0};
+    \node[anchor=south, font=\tiny, text=cinBlue] at (axis cs:0.82,40.5) {40,0};
+    \node[anchor=south, font=\tiny, text=cinOrange] at (axis cs:1.18,45.5) {45,0};
+    \node[anchor=south, font=\tiny, text=cinBlue] at (axis cs:1.82,35.5) {35,0};
+    \node[anchor=south, font=\tiny\bfseries, text=cinRed] at (axis cs:2.18,22.2) {21,7};
+    \node[anchor=south, font=\tiny, text=cinBlue] at (axis cs:2.82,27.2) {26,7};
+    \node[anchor=south, font=\tiny, text=cinBlue] at (axis cs:3.82,17.2) {16,7};
+    \node[anchor=center, align=center, font=\tiny\bfseries, text=cinRed] at (axis cs:3.35,54) {$p=0{,}00012$\\($+0/-14$)};
+    \draw[->, cinRed, line width=0.7pt] (axis cs:2.85,48) -- (axis cs:2.25,29);
+  \end{axis}
+\end{tikzpicture}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.45\textwidth}
+\centering
+\begin{tikzpicture}
+  \begin{axis}[
+    width=0.92\linewidth, height=4.4cm,
+    xmin=-0.8, xmax=14.2, ymin=12.5, ymax=26.5,
+    xtick={0,5,10,13},
+    ytick={14,18,22,24},
+    xlabel={Fatos escritos na Engram L7 ($M$)},
+    ylabel={Retenção não-editados (/24)},
+    ylabel style={color=cinBlue},
+    title={\textbf{B \textbar{} Escrita fechada Engram L7 ($\mathbf{W}_v^+$)}},
+    title style={anchor=west, at={(0,1.02)}, font=\footnotesize},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+    axis y line*=left,
+    axis x line*=bottom,
+    ymajorgrids=true, grid style={dotted, black!25},
+  ]
+    \addplot[color=cinBlue, line width=1.25pt, mark=*, mark size=1.8pt] coordinates {(0,24) (5,19) (10,17) (13,17)};
+    \node[anchor=south, font=\tiny\bfseries, text=cinBlue] at (axis cs:0.4,24.2) {24/24};
+    \node[anchor=south, font=\tiny\bfseries, text=cinBlue] at (axis cs:5,19.4) {19/24};
+    \node[anchor=south, font=\tiny\bfseries, text=cinBlue] at (axis cs:10,17.4) {17/24};
+    \node[anchor=south, font=\tiny\bfseries, text=cinBlue] at (axis cs:12.6,17.4) {17/24};
+    \node[draw=cinRed, fill=cinRed!8, rounded corners=1.5pt, align=center, font=\tiny\bfseries, text=cinRed] at (axis cs:6.4,14.4) {Editados: 0/5, 0/10, 0/13 (0\%)};
+  \end{axis}
+  \begin{axis}[
+    width=0.92\linewidth, height=4.4cm,
+    xmin=-0.8, xmax=14.2, ymin=-0.15, ymax=2.95,
+    axis y line*=right,
+    axis x line=none,
+    ytick={0,1,2,2.5},
+    y tick label style={/pgf/number format/fixed, /pgf/number format/precision=1, /pgf/number format/use comma},
+    ylabel={$\Delta$BPB colateral ($\times 10^{-3}$)},
+    ylabel style={color=cinRed},
+    label style={font=\scriptsize},
+    tick label style={font=\scriptsize},
+  ]
+    \addplot[color=cinRed, dashed, line width=1.15pt, mark=square*, mark size=1.6pt] coordinates {(0,0.0) (5,1.14) (10,2.16) (13,2.34)};
+    \node[anchor=north, font=\tiny, text=cinRed] at (axis cs:5.2,0.95) {+1,14};
+    \node[anchor=north, font=\tiny, text=cinRed] at (axis cs:9.6,1.98) {+2,16};
+    \node[anchor=south east, font=\tiny\bfseries, text=cinRed] at (axis cs:13.6,2.40) {+2,34};
+  \end{axis}
+\end{tikzpicture}
+\end{minipage}
+\caption{Avaliação em escala ($N=200$) do Plato's Key e da escrita fechada no Engram. (A) O transplante linear degrada severamente paráfrases inéditas ($p=0{,}00012$). (B) A escrita fechada na camada Engram~7 obtém 0\% de sucesso direto, reduz a retenção factual e aumenta monotonicamente o BPB.}
+\label{fig:plato_scale}
+\end{figure*}
+
+% =====================================================================
 \section{Ameaças à validade e limitações}
 \label{sec:ameacas}
 % =====================================================================
 \begin{enumerate}
-  \item \textbf{Corpus de avaliação pequeno e risco de contaminação.} A Tabela~\ref{tab:bpb_wiki} cobre só seis artigos longos (204\,KB) de um \textit{dump} de 2023. Não se pode descartar que esses textos tenham aparecido no treino do CinLM ou dos demais modelos.
-  \item \textbf{Amostras pequenas e sobreposição de intervalos de confiança.} Não houve repetições de treino com sementes diferentes nem \textit{bootstrap} no BPB. No teste de 40 tarefas, o intervalo de 95\% tem cerca de $\pm15$ pontos percentuais, e os intervalos do CinLM (65,0\%) e do Qwen (47,5\%) se sobrepõem.
-  \item \textbf{Atribuição confundida.} Entre o 260M e o 1B mudaram ao mesmo tempo a escala, os dados, o otimizador (Muon), o MTP e o multiplicador do Engram. Entre as execuções~A e~B mudaram o \textit{replay}, a taxa de aprendizado e a calculadora. A comparação ``com e sem calculadora'' também trocou a semente. Não foram executadas ablações isoladas com igual número de parâmetros ativos na escala de 1B.
-  \item \textbf{Avaliação dentro da mesma família e assimetria de ferramenta.} As 40 tarefas de teste usam entidades, números e sementes novos, mas seguem os mesmos quatro moldes do gerador de treino. A Tabela~\ref{tab:rsi} mede adaptação a essas famílias, não raciocínio geral. Além disso, o \mdl{Qwen2.5-0.5B-Instruct} não foi treinado nesses moldes e, embora tenha recebido exatamente os mesmos 40 \textit{prompts}, foi avaliado \emph{sem} execução externa de \texttt{<calc>}.
-  \item \textbf{Interpretabilidade com poucos exemplos.} A recordação usa $n=4$ pares por distância; as ablações e a esparsidade usam um único \textit{prompt}; as porcentagens de roteamento se apoiam em contagens de um dígito (56 \textit{tokens} diretos).
-  \item \textbf{Escrita no Engram em escala mínima.} Foram editados só $n=3$ fatos, todos do conjunto de teste, sem testar paráfrases nem medir efeitos colaterais no BPB. Como as entradas são compartilhadas por \textit{hash}, a edição pode afetar outros contextos.
-  \item \textbf{Execução esparsa não otimizada.} A implementação de referência do MoE é $4{,}7\times$ mais lenta que o \mdl{Tucano-1b1} denso na avaliação; a esparsidade estrutural não se traduziu em ganho de tempo real.
+  \item \textbf{Corpus de avaliação pequeno e risco de contaminação.} A Tabela~\ref{tab:bpb_wiki} cobre seis artigos longos (204\,KB) e a extensão local na Seção~\ref{sec:ext_5070ti} cobre sete artigos locais (312,8\,KB) de um \textit{dump} de 2023. Não se pode descartar sobreposição com os dados de pré-treino.
+  \item \textbf{Amostras finitas e variância entre sementes.} Embora a Seção~\ref{sec:ext_5070ti} tenha introduzido um teste selado de 80 casos (IC 95\% por \textit{bootstrap} estratificado $[+0{,}35;\,+12{,}50]$\,pp para \mdl{V5\_ACT\_DPO} vs.\ \mdl{V0}, mas $p=0{,}1250$ em McNemar binário estrito) e verificado estabilidade em três sementes para \mdl{V3} ($23{,}6\%\pm 1{,}5\%$ no \mdl{dev}), o conjunto de 40 tarefas do RSI mantém IC 95\% de $\pm 15$\,pp, os demais treinos de LoRA usaram semente única (42) e a extensão 8K não foi reavaliada no teste selado para preservar sua integridade de uso único.
+  \item \textbf{Atribuição confundida no pré-treino e RSI.} Entre o 260M e o 1B mudaram simultaneamente escala, dados, otimizador (Muon), MTP e multiplicador do Engram; entre as execuções~A e~B do RSI variaram \textit{replay}, taxa de aprendizado e calculadora.
+  \item \textbf{Avaliação dentro da mesma família e juiz único.} As 40 tarefas do RSI seguem moldes procedurais; já no benchmark conversacional da Seção~\ref{sec:ext_5070ti}, as três categorias subjetivas dependeram de um único juiz local 4-bit (\mdl{qwen/qwen3.5-9b}), ainda que com 100\% de JSONs válidos e separação estrita das cinco categorias determinísticas.
+  \item \textbf{Capacidade paramétrica de 204\,M ativos.} Mesmo após pós-treino seletivo (\mdl{V5\_ACT\_DPO}), a nota macro no teste selado permanece em 21,2\%, com gargalos nítidos em pedido de esclarecimento (8,3\%), autocorreção (12,5\%) e seguimento estrito de restrições (16,7\%), refletindo o orçamento compacto de pré-treino (2\,B de \textit{tokens}) e pós-treino conversacional (1.569 diálogos e 84 pares).
+  \item \textbf{Limites confirmados do transplante linear e da escrita no Engram.} A antiga Limitação~6 (piloto $n=30$ no modelo base) foi testada em escala $N=200$ sobre o receptor pós-treinado \mdl{V5\_ACT\_DPO} na Seção~\ref{sec:ext_5070ti}-E e \emph{falseada} nesse regime: o alinhamento linear PCA-Procrustes não generaliza para paráfrases inéditas ($p=0{,}00012$) e a escrita fechada via $\mathbf{W}_v^+$ falha em injetar fatos novos (0/13) enquanto degrada fatos não-editados e o BPB. Uma réplica em escala sobre o \mdl{CinLM-1B-Base} puro permanece em aberto.
+  \item \textbf{Execução esparsa e portabilidade.} A aceleração $6{,}4\times$ na RTX 5070 Ti depende de \texttt{torch.\_grouped\_mm} em CUDA/Blackwell e ainda não foi replicada em MPS/CPU; ademais, os \textit{checkpoints} \mdl{V1} e \mdl{Looped R=2} não foram avaliados na campanha local.
 \end{enumerate}
 
 % =====================================================================
-\section{Conclusão}
+\section{Conclusão e Rastreabilidade dos Achados}
 % =====================================================================
-Construímos e pré-treinamos do zero o \mdl{CinLM-1B-A200M} (1,01\,B de parâmetros totais e 204\,M ativos) com 2,0\,B de \textit{tokens} em uma única GPU. Em avaliação sem truncamento na Wikipédia em português, o modelo atinge 0,838 BPB, à frente do \mdl{Qwen3-0.6B-Base} (0,896) e do \mdl{Qwen2.5-0.5B} (0,926), e 3,3\% atrás do \mdl{Tucano-160m} (0,811). Os experimentos de pós-treino e interpretabilidade executados demonstram que: (i) pós-treino verificado por regras, com \textit{replay} e calculadora AST, eleva o Pass@1 dentro da família de tarefas de 7,5\% para 65,0\% (pico de 72,5\% sem \textit{replay}), sem repetição, ao custo de 2,4\% em BPB sobre o SFT; (ii) o modelo recupera associações contrafactuais a até 1.280 \textit{tokens} ($n=4$ pares/distância), apresenta 73,6\% de zeros exatos em $\mathrm{ReLU}^2$, e zerar o Engram ou a atenção global reduz a probabilidade de uma resposta factual em 25,8\% e 31,4\%; (iii) o roteamento do MoE difere entre respostas diretas e blocos \texttt{<think>} em todas as 20 camadas; e (iv) um mapa linear PCA-Procrustes transfere estados do \mdl{Qwen2.5-1.5B} para o CinLM (10/30 $\rightarrow$ 13/30 vs.\ controles 1/30 e 3/30), mas os ganhos observados refletem respostas mais diretas e não demonstram aquisição de conhecimento novo, enquanto a escrita fechada no Engram elevou o acerto isolado de 10/30 para 11/30. Por fim, em hardware doméstico (Apple A18 Pro, 8\,GB unificados, MPS FP16), o modelo executa a 29,4 \textit{tokens}/s (3,39\,GB de pico RSS), e a bateria fixa de 12 \textit{prompts} abertos expõe o contraste entre o SFT (5/12 plenos + 3/12 parciais) e o sobreajuste de molde do RSI sem âncoras dialógicas abertas (1/12 pleno, 6/10 inícios em ``Para '').
+Construímos, pré-treinamos do zero, otimizamos, alinhamos, estendemos em contexto e auditamos mecanisticamente o \mdl{CinLM-1B-A200M} (1,01\,B de parâmetros totais e 204\,M ativos por \textit{token}), inteiramente sob licença aberta e orçamento computacional acessível a um pesquisador independente: pré-treino de 2,0\,B de \textit{tokens}, SFT e RSI em uma única GPU A100 (Google Colab), seguidos por aceleração de inferência, pós-treino conversacional controlado, extensão de contexto para 8.192 \textit{tokens} e auditorias em escala executados integralmente em uma única GPU de notebook de 12\,GB (NVIDIA RTX 5070 Ti, BF16), além de validação de inferência em hardware de 8\,GB unificados (Apple A18 Pro).
+
+O principal mérito de engenharia e ciência aberta deste ciclo não é competir em conhecimento enciclopédico bruto com modelos densos treinados em trilhões de \textit{tokens}, mas demonstrar que uma arquitetura híbrida esparsa de 1\,B em português pode ser \emph{criada do zero, acelerada ($6{,}4\times$), alinhada sem esquecimento ($\Delta\text{BPB}=-0{,}0008$), estendida $4\times$ em contexto (3,75\,GB de VRAM) e implantada localmente em 1,91\,GB de VRAM}, mantendo transparência total para confirmar o que funciona e falsear rigorosamente o que não escala.
+
+A Tabela~\ref{tab:trace_conclusions} traça explicitamente cada conclusão deste relatório à sua evidência empírica, tamanho amostral e status científico (\textbf{Confirmado}, \textbf{Preliminar} ou \textbf{Falseado}).
+
+\begin{table*}[t]
+\centering
+\caption{Matriz de rastreabilidade científica: mapeamento direto entre conclusões, evidências medidas e status de validação}
+\label{tab:trace_conclusions}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{adjustbox}{max width=\textwidth}
+\begin{tabular}{@{}p{0.23\textwidth}p{0.11\textwidth}p{0.44\textwidth}p{0.14\textwidth}@{}}
+\toprule
+\textbf{Conclusão / Hipótese} & \textbf{Status} & \textbf{Evidência objetiva e limites amostrais} & \textbf{Rastreio} \\
+\midrule
+Pré-treino esparso 1B-A200M competitivo em BPB PT-BR com 2\,B \textit{tokens} & \textbf{Confirmado} (corpus restrito) & 0,8380 BPB em 6 artigos Wikipédia (204\,KB), abaixo de \mdl{Qwen3-0.6B} (0,8961) e \mdl{Qwen2.5-0.5B} (0,9258); atrás de \mdl{Tucano-160m} (0,8113). & Tab.~\ref{tab:bpb_wiki}, Fig.~\ref{fig:bpb_tokens} \\
+\midrule
+Fusão \texttt{\_grouped\_mm} + rep.\ GPU converte esparsidade em ganho real & \textbf{Confirmado} (Blackwell CUDA) & Avaliação \textit{dev} ($B=32$, 120 casos): $356{,}9\rightarrow 55{,}8$\,s (\textbf{$6{,}4\times$}, $31{,}5\rightarrow 203{,}7$\,tok/s); MoE $1{,}92\times$; BPB idêntico (0,8790). Não replicado em MPS/CPU. & Seção~\ref{sec:ext_5070ti}-A, Fig.~\ref{fig:probe_speed}A \\
+\midrule
+RSI sem âncoras abertas induz \textit{template overfitting} em chat aberto & \textbf{Confirmado} & Apple A18 Pro (12 \textit{prompts}): SFT 5/12 plenos vs.\ RSI 1/12 com 6/10 colapsos no prefixo ``Para ''. & Tab.~\ref{tab:chat_local}, Seção~\ref{sec:chat_local} \\
+\midrule
+Feedback verbal sem demonstração (SDPO) pouco recupera 204\,M ativos & \textbf{Confirmado} (sonda $n=99$) & Em 99 falhas do \mdl{V0}: $\Delta_{C-B}=+2{,}0$\,pp (0/40 subj.) vs.\ solução demonstrada $\Delta_{D-A}=+19{,}2$\,pp. & Seção~\ref{sec:ext_5070ti}-B, Fig.~\ref{fig:probe_speed}B \\
+\midrule
+\textit{Steering} linear residual sem treino (\mdl{V7}) melhora conversa PT-BR & \textbf{Falseado} & No \mdl{dev} (120 casos, $\Delta\mathbf{W}=0$): macro caiu $16{,}6\%\rightarrow 12{,}2\%$, loops $17\rightarrow 20$, Pareto $J: 0{,}1655\rightarrow 0{,}1171$. & Seção~\ref{sec:ext_5070ti}-B \\
+\midrule
+Ajuste seletivo de especialistas + ACT-DPO (\mdl{V5\_ACT\_DPO}) vence Pareto & \textbf{Confirmado} (IC macro $>0$) & Teste selado (80 casos): macro $15{,}3\%\rightarrow 21{,}2\%$ (IC 95\% $[+0{,}35;\,+12{,}50]$\,pp), ``Para '' $14\rightarrow 4$ ($p=0{,}0129$), $\Delta\text{BPB}=-0{,}0008$. Pass binário $p=0{,}1250$. & Tab.~\ref{tab:sealed_conv}, Fig.~\ref{fig:pareto_sealed} \\
+\midrule
+YaRN + LoRA apenas nas 5 camadas globais (0,071\%) estende contexto $4\times$ & \textbf{Confirmado} (recall/BPB) & 100\% recall contrafactual até 7.168 \textit{tokens} ($28\times$ SWA, $n=6$/dist., logit $+9{,}02\text{--}+9{,}60$); BPB $W=8.192$: 0,8771 em 3,75\,GB VRAM. & Seção~\ref{sec:ext_5070ti}-D, Fig.~\ref{fig:ctx8k} \\
+\midrule
+Plato's Key linear e escrita fechada $\mathbf{W}_v^+$ no Engram escalam para $N=200$ & \textbf{Falseado} (em \mdl{V5\_ACT\_DPO}) & Procrustes degrada paráfrases ($27/60\rightarrow 13/60$, $p=0{,}00012$); escrita Engram L7: 0/13 editados, retenção $24\rightarrow 17$, $\Delta\text{BPB}=+0{,}00234$. & Tab.~\ref{tab:plato_scale}, Fig.~\ref{fig:plato_scale} \\
+\midrule
+Ablação causal Engram/Global e especialização de roteamento por modo & \textbf{Preliminar} (amostra mínima) & Queda de 25,8\% / 31,4\% em 1 \textit{prompt} factual; roteamento \texttt{<think>} vs.\ direto sobre 56 \textit{tokens} diretos sem teste formal. & Fig.~\ref{fig:ablacao}, Seção~IV-D \\
+\bottomrule
+\end{tabular}
+\end{adjustbox}
+\end{table*}
 
 \section*{Disponibilidade}
-Código-fonte, configurações, testes unitários e scripts de avaliação e geração das figuras estão disponíveis em \url{https://github.com/Jshebb/CinLM} (revisão \texttt{56feabf}).
+Código-fonte, configurações, benchmark conversacional (\mdl{benchmarks/conversation\_ptbr/}), testes unitários (20/20) e scripts de treinamento, avaliação e geração das figuras estão disponíveis em \url{https://github.com/Jshebb/CinLM} (revisões \texttt{56feabf} e \texttt{03835ff}; modelo exportado em BF16 \texttt{safetensors} sob licença Apache 2.0).
 
 % =====================================================================
-\IEEEtriggeratref{16}
+\IEEEtriggeratref{18}
 \begin{thebibliography}{99}
 \bibitem{vaswani2017}
 A.~Vaswani \emph{et~al.}, ``Attention is all you need,'' in \emph{Proc.\ NeurIPS}, 2017, arXiv:1706.03762.
@@ -807,6 +1272,15 @@ V.~Cheng, J.~Liu, M.~Yau, and C.~R\'e, ``Plato's Key,'' Hazy Research, Stanford 
 
 \bibitem{platonic2024}
 M.~Huh, B.~Cheung, T.~Wang, and P.~Isola, ``The platonic representation hypothesis,'' in \emph{Proc.\ ICML}, 2024, arXiv:2405.07987.
+
+\bibitem{lora2022}
+E.~J. Hu \emph{et~al.}, ``LoRA: Low-rank adaptation of large language models,'' in \emph{Proc.\ ICLR}, 2022, arXiv:2106.09685.
+
+\bibitem{dpo2023}
+R.~Rafailov \emph{et~al.}, ``Direct preference optimization: Your language model is secretly a reward model,'' in \emph{Proc.\ NeurIPS}, 2023, arXiv:2305.18290.
+
+\bibitem{yarn2023}
+B.~Peng, J.~Quesnelle, H.~Fan, and E.~Shippole, ``YaRN: Efficient context window extension of large language models,'' in \emph{Proc.\ ICLR}, 2024, arXiv:2309.00071.
 \end{thebibliography}
 
 \end{document}

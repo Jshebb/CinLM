@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="355" viewBox="0 0 980 355">
+  <style>
+    text { font-family: "Segoe UI", Arial, Helvetica, sans-serif; fill: #1A202C; }
+    .title { font-size: 13px; font-weight: 700; }
+    .axis { font-size: 10.5px; fill: #4A5568; }
+    .tick { font-size: 10px; fill: #4A5568; }
+    .val { font-size: 10px; font-weight: 700; }
+    .val-m { font-size: 9.8px; fill: #4A5568; }
+    .leg { font-size: 10px; fill: #2D3748; }
+  </style>
+  <rect x="0" y="0" width="980" height="355" fill="#FFFFFF"/>
+<text class="title" x="20" y="28">A | Fronteira de Pareto no teste selado (80 casos inéditos)</text>
+<rect x="68" y="50" width="89.6" height="235" fill="#E6F4EA" opacity="0.65"/>
+<line x1="157.6" y1="50" x2="157.6" y2="285" stroke="#8A8F98" stroke-dasharray="4,3" stroke-width="1.1"/>
+<text class="val" x="74" y="263" style="fill:#3C8D5A">Sem esquecimento</text>
+<text class="tick" x="74" y="276" style="fill:#3C8D5A">(ΔBPB ≤ 0)</text>
+<line x1="108.5" y1="50" x2="108.5" y2="285" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="108,5" y="301" text-anchor="middle">0,878</text>
+<line x1="209.8" y1="50" x2="209.8" y2="285" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="209,8" y="301" text-anchor="middle">0,880</text>
+<line x1="311.0" y1="50" x2="311.0" y2="285" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="311,0" y="301" text-anchor="middle">0,882</text>
+<line x1="412.3" y1="50" x2="412.3" y2="285" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="412,3" y="301" text-anchor="middle">0,884</text>
+<line x1="68" y1="279.8" x2="473" y2="279.8" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="60" y="282.8" text-anchor="end">14%</text>
+<line x1="68" y1="227.6" x2="473" y2="227.6" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="60" y="230.6" text-anchor="end">16%</text>
+<line x1="68" y1="175.3" x2="473" y2="175.3" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="60" y="178.3" text-anchor="end">18%</text>
+<line x1="68" y1="123.1" x2="473" y2="123.1" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="60" y="126.1" text-anchor="end">20%</text>
+<line x1="68" y1="70.9" x2="473" y2="70.9" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="60" y="73.9" text-anchor="end">22%</text>
+<line x1="68" y1="50" x2="68" y2="285" stroke="#1A202C" stroke-width="1"/>
+<line x1="68" y1="285" x2="473" y2="285" stroke="#1A202C" stroke-width="1"/>
+<text class="axis" x="270.5" y="323" text-anchor="middle">BPB na Wikipédia PT-BR (menor é melhor)</text>
+<text class="axis" transform="translate(22,167.5) rotate(-90)" text-anchor="middle">Macro conversação — selado (%)</text>
+<circle cx="157.6" cy="246.4" r="4.8" fill="#8A8F98" stroke="#FFFFFF" stroke-width="1.2"/>
+<text class="tick" x="167.6" y="250.4" text-anchor="start" style="fill:#1A202C">V0 Base</text>
+<circle cx="167.2" cy="201.2" r="4.8" fill="#2B7A78" stroke="#FFFFFF" stroke-width="1.2"/>
+<text class="tick" x="177.2" y="205.2" text-anchor="start" style="fill:#1A202C">V6 Router</text>
+<circle cx="149.5" cy="173.8" r="4.8" fill="#2B7A78" stroke="#FFFFFF" stroke-width="1.2"/>
+<text class="tick" x="159.5" y="171.8" text-anchor="start" style="fill:#1A202C">V5 Exp-LoRA</text>
+<circle cx="119.6" cy="92.3" r="7.0" fill="#3C8D5A" stroke="#FFFFFF" stroke-width="1.2"/>
+<text class="val" x="131.6" y="96.3" text-anchor="start" style="fill:#3C8D5A">V5_ACT_DPO (21,2% | J=0,2118)</text>
+<circle cx="372.3" cy="169.3" r="4.8" fill="#D9822B" stroke="#FFFFFF" stroke-width="1.2"/>
+<text class="tick" x="362.3" y="181.3" text-anchor="end" style="fill:#1A202C">V3 ACT-DPO</text>
+<circle cx="419.8" cy="124.2" r="4.8" fill="#2F5D9E" stroke="#FFFFFF" stroke-width="1.2"/>
+<text class="tick" x="409.8" y="128.2" text-anchor="end" style="fill:#1A202C">V2 Broad SFT</text>
+<circle cx="395.5" cy="105.9" r="4.8" fill="#2F5D9E" stroke="#FFFFFF" stroke-width="1.2"/>
+<text class="tick" x="385.5" y="98.9" text-anchor="end" style="fill:#1A202C">V4 SimPO</text>
+<text class="title" x="515" y="28">B | Higiene conversacional no teste selado (80 casos)</text>
+<line x1="555" y1="285.0" x2="955" y2="285.0" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="547" y="288.0" text-anchor="end">0</text>
+<line x1="555" y1="215.9" x2="955" y2="215.9" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="547" y="218.9" text-anchor="end">5</text>
+<line x1="555" y1="146.8" x2="955" y2="146.8" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="547" y="149.8" text-anchor="end">10</text>
+<line x1="555" y1="77.6" x2="955" y2="77.6" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="547" y="80.6" text-anchor="end">15</text>
+<line x1="555" y1="50" x2="555" y2="285" stroke="#1A202C" stroke-width="1"/>
+<line x1="555" y1="285" x2="955" y2="285" stroke="#1A202C" stroke-width="1"/>
+<text class="axis" transform="translate(518,167.5) rotate(-90)" text-anchor="middle">Ocorrências (menor é melhor)</text>
+<rect x="567" y="146.8" width="16" height="138.2" fill="#D9822B"/>
+<rect x="586" y="91.5" width="16" height="193.5" fill="#2F5D9E"/>
+<text class="val" x="575" y="142.8" text-anchor="middle" style="fill:#D9822B">10</text>
+<text class="val" x="594" y="87.5" text-anchor="middle" style="fill:#2F5D9E">14</text>
+<text class="tick" x="585" y="301" text-anchor="middle" style="fill:#1A202C;font-weight:400">V0</text>
+<rect x="623" y="215.9" width="16" height="69.1" fill="#D9822B"/>
+<rect x="642" y="132.9" width="16" height="152.1" fill="#2F5D9E"/>
+<text class="val" x="631" y="211.9" text-anchor="middle" style="fill:#D9822B">5</text>
+<text class="val" x="650" y="128.9" text-anchor="middle" style="fill:#2F5D9E">11</text>
+<text class="tick" x="641" y="301" text-anchor="middle" style="fill:#1A202C;font-weight:400">V6</text>
+<rect x="679" y="257.4" width="16" height="27.6" fill="#D9822B"/>
+<rect x="698" y="188.2" width="16" height="96.8" fill="#2F5D9E"/>
+<text class="val" x="687" y="253.4" text-anchor="middle" style="fill:#D9822B">2</text>
+<text class="val" x="706" y="184.2" text-anchor="middle" style="fill:#2F5D9E">7</text>
+<text class="tick" x="697" y="301" text-anchor="middle" style="fill:#1A202C;font-weight:400">V5</text>
+<rect x="735" y="271.2" width="16" height="13.8" fill="#D9822B"/>
+<rect x="754" y="202.1" width="16" height="82.9" fill="#2F5D9E"/>
+<text class="val" x="743" y="267.2" text-anchor="middle" style="fill:#D9822B">1</text>
+<text class="val" x="762" y="198.1" text-anchor="middle" style="fill:#2F5D9E">6</text>
+<text class="tick" x="753" y="301" text-anchor="middle" style="fill:#1A202C;font-weight:400">V2</text>
+<rect x="791" y="202.1" width="16" height="82.9" fill="#D9822B"/>
+<rect x="810" y="257.4" width="16" height="27.6" fill="#2F5D9E"/>
+<text class="val" x="799" y="198.1" text-anchor="middle" style="fill:#D9822B">6</text>
+<text class="val" x="818" y="253.4" text-anchor="middle" style="fill:#2F5D9E">2</text>
+<text class="tick" x="809" y="301" text-anchor="middle" style="fill:#1A202C;font-weight:400">V3</text>
+<rect x="847" y="229.7" width="16" height="55.3" fill="#D9822B"/>
+<rect x="866" y="257.4" width="16" height="27.6" fill="#2F5D9E"/>
+<text class="val" x="855" y="225.7" text-anchor="middle" style="fill:#D9822B">4</text>
+<text class="val" x="874" y="253.4" text-anchor="middle" style="fill:#2F5D9E">2</text>
+<text class="tick" x="865" y="301" text-anchor="middle" style="fill:#1A202C;font-weight:400">V4</text>
+<rect x="903" y="215.9" width="16" height="69.1" fill="#D9822B"/>
+<rect x="922" y="229.7" width="16" height="55.3" fill="#2F5D9E"/>
+<text class="val" x="911" y="211.9" text-anchor="middle" style="fill:#D9822B">5</text>
+<text class="val" x="930" y="225.7" text-anchor="middle" style="fill:#2F5D9E">4</text>
+<text class="tick" x="921" y="301" text-anchor="middle" style="fill:#1A202C;font-weight:700">V5+DPO</text>
+<rect x="790" y="58" width="11" height="10" fill="#D9822B"/>
+<text class="leg" x="806" y="67">Loops de repetição</text>
+<rect x="790" y="75" width="11" height="10" fill="#2F5D9E"/>
+<text class="leg" x="806" y="84">Prefixo "Para "</text>
+</svg>

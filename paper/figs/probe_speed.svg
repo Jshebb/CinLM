@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="340" viewBox="0 0 980 340">
+  <style>
+    text { font-family: "Segoe UI", Arial, Helvetica, sans-serif; fill: #1A202C; }
+    .title { font-size: 13px; font-weight: 700; }
+    .axis { font-size: 10.5px; fill: #4A5568; }
+    .tick { font-size: 10px; fill: #4A5568; }
+    .val { font-size: 10px; font-weight: 700; }
+    .val-m { font-size: 9.8px; fill: #4A5568; }
+    .leg { font-size: 10px; fill: #2D3748; }
+  </style>
+  <rect x="0" y="0" width="980" height="340" fill="#FFFFFF"/>
+<text class="title" x="20" y="28">A | Aceleração na RTX 5070 Ti (BF16, BPB idêntico)</text>
+<line x1="165.0" y1="52" x2="165.0" y2="272" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="165.0" y="288" text-anchor="middle">0%</text>
+<line x1="223.8" y1="52" x2="223.8" y2="272" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="223.8" y="288" text-anchor="middle">25%</text>
+<line x1="282.5" y1="52" x2="282.5" y2="272" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="282.5" y="288" text-anchor="middle">50%</text>
+<line x1="341.2" y1="52" x2="341.2" y2="272" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="341.2" y="288" text-anchor="middle">75%</text>
+<line x1="400.0" y1="52" x2="400.0" y2="272" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="400.0" y="288" text-anchor="middle">100%</text>
+<line x1="165" y1="52" x2="165" y2="272" stroke="#1A202C" stroke-width="1"/>
+<line x1="165" y1="272" x2="480" y2="272" stroke="#1A202C" stroke-width="1"/>
+<text class="axis" x="282.5" y="310" text-anchor="middle">Tempo relativo ao baseline (%)</text>
+<text class="tick" x="157" y="86" text-anchor="end" style="fill:#1A202C;font-weight:600">Avaliação dev</text>
+<text class="tick" x="157" y="99" text-anchor="end">(120 casos, B=32)</text>
+<rect x="165" y="70" width="235.0" height="16" fill="#DDE3EC" stroke="#718096" stroke-width="0.6"/>
+<rect x="165" y="90" width="36.8" height="16" fill="#2F5D9E"/>
+<text class="val-m" x="406.0" y="82">356,9 s (31,5 tok/s)</text>
+<text class="val" x="207.8" y="102" style="fill:#2F5D9E">55,8 s (6,4× | 203,7 tok/s)</text>
+<text class="tick" x="157" y="156" text-anchor="end" style="fill:#1A202C;font-weight:600">MoE roteado</text>
+<text class="tick" x="157" y="169" text-anchor="end">(Prefill T=2.048)</text>
+<rect x="165" y="140" width="235.0" height="16" fill="#DDE3EC" stroke="#718096" stroke-width="0.6"/>
+<rect x="165" y="160" width="122.3" height="16" fill="#2F5D9E"/>
+<text class="val-m" x="406.0" y="152">105,3 ms</text>
+<text class="val" x="293.3" y="172" style="fill:#2F5D9E">54,8 ms (1,92×)</text>
+<text class="tick" x="157" y="226" text-anchor="end" style="fill:#1A202C;font-weight:600">Prefill total</text>
+<text class="tick" x="157" y="239" text-anchor="end">(B=1, T=2.048)</text>
+<rect x="165" y="210" width="235.0" height="16" fill="#DDE3EC" stroke="#718096" stroke-width="0.6"/>
+<rect x="165" y="230" width="161.7" height="16" fill="#2F5D9E"/>
+<text class="val-m" x="406.0" y="222">187,6 ms</text>
+<text class="val" x="332.7" y="242" style="fill:#2F5D9E">129,1 ms (1,45×)</text>
+<rect x="285" y="294" width="12" height="10" fill="#DDE3EC" stroke="#718096" stroke-width="0.6"/>
+<text class="leg" x="302" y="303">Referência PyTorch</text>
+<rect x="285" y="311" width="12" height="10" fill="#2F5D9E"/>
+<text class="leg" x="302" y="320">Otimizado (_grouped_mm)</text>
+<text class="title" x="530" y="28">B | Sonda de feedback A/B/C/D (99 falhas, pesos congelados)</text>
+<line x1="565" y1="262.0" x2="945" y2="262.0" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="557" y="265.0" text-anchor="end">0%</text>
+<line x1="565" y1="224.5" x2="945" y2="224.5" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="557" y="227.5" text-anchor="end">5%</text>
+<line x1="565" y1="187.0" x2="945" y2="187.0" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="557" y="190.0" text-anchor="end">10%</text>
+<line x1="565" y1="149.5" x2="945" y2="149.5" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="557" y="152.5" text-anchor="end">15%</text>
+<line x1="565" y1="112.0" x2="945" y2="112.0" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="557" y="115.0" text-anchor="end">20%</text>
+<line x1="565" y1="74.5" x2="945" y2="74.5" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="557" y="77.5" text-anchor="end">25%</text>
+<line x1="565" y1="52" x2="565" y2="262" stroke="#1A202C" stroke-width="1"/>
+<line x1="565" y1="262" x2="945" y2="262" stroke="#1A202C" stroke-width="1"/>
+<text class="axis" transform="translate(525,157.0) rotate(-90)" text-anchor="middle">Desempenho em 99 falhas (%)</text>
+<rect x="587" y="262.0" width="24" height="1.5" fill="#8A8F98"/>
+<rect x="615" y="249.4" width="24" height="12.6" fill="#DDE3EC" stroke="#4A5568" stroke-width="0.6"/>
+<text class="val" x="599" y="257,0" text-anchor="middle" style="fill:#8A8F98">0,0%</text>
+<text class="val-m" x="627" y="244,4" text-anchor="middle">1,7%</text>
+<text class="tick" x="613" y="278" text-anchor="middle" style="fill:#1A202C;font-weight:700">A</text>
+<text class="tick" x="613" y="291" text-anchor="middle">Baseline</text>
+<rect x="681" y="231.7" width="24" height="30.3" fill="#D9822B"/>
+<rect x="709" y="219.1" width="24" height="42.9" fill="#DDE3EC" stroke="#4A5568" stroke-width="0.6"/>
+<text class="val" x="693" y="226,7" text-anchor="middle" style="fill:#D9822B">4,0%</text>
+<text class="val-m" x="721" y="214,1" text-anchor="middle">5,7%</text>
+<text class="tick" x="707" y="278" text-anchor="middle" style="fill:#1A202C;font-weight:700">B</text>
+<text class="tick" x="707" y="291" text-anchor="middle">Reflexão</text>
+<rect x="775" y="216.6" width="24" height="45.4" fill="#D9822B"/>
+<rect x="803" y="203.9" width="24" height="58.0" fill="#DDE3EC" stroke="#4A5568" stroke-width="0.6"/>
+<text class="val" x="787" y="211,6" text-anchor="middle" style="fill:#D9822B">6,1%</text>
+<text class="val-m" x="815" y="198,9" text-anchor="middle">7,7%</text>
+<text class="tick" x="801" y="278" text-anchor="middle" style="fill:#1A202C;font-weight:700">C</text>
+<text class="tick" x="801" y="291" text-anchor="middle">Feedback s/ sol.</text>
+<rect x="869" y="118.1" width="24" height="143.9" fill="#3C8D5A"/>
+<rect x="897" y="90.2" width="24" height="171.8" fill="#DDE3EC" stroke="#4A5568" stroke-width="0.6"/>
+<text class="val" x="881" y="113,1" text-anchor="middle" style="fill:#3C8D5A">19,2%</text>
+<text class="val-m" x="909" y="85,2" text-anchor="middle">22,9%</text>
+<text class="tick" x="895" y="278" text-anchor="middle" style="fill:#1A202C;font-weight:700">D</text>
+<text class="tick" x="895" y="291" text-anchor="middle">Solução dem.</text>
+<rect x="650" y="106" width="132" height="34" rx="4" fill="#FFF7ED" stroke="#D9822B" stroke-width="0.9"/>
+<text class="val" x="716" y="121" text-anchor="middle" style="fill:#D9822B">C − B = +2,0 pp</text>
+<text class="tick" x="716" y="134" text-anchor="middle" style="fill:#D9822B">(SDPO descartado)</text>
+<line x1="740" y1="140" x2="782" y2="200" stroke="#D9822B" stroke-width="1.1"/>
+<rect x="575" y="60" width="11" height="10" fill="#3C8D5A"/>
+<text class="leg" x="591" y="69">Taxa de aprovação (%)</text>
+<rect x="575" y="76" width="11" height="10" fill="#DDE3EC" stroke="#4A5568" stroke-width="0.6"/>
+<text class="leg" x="591" y="85">Nota média (%)</text>
+</svg>

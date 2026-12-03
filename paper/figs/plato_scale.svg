@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="345" viewBox="0 0 980 345">
+  <style>
+    text { font-family: "Segoe UI", Arial, Helvetica, sans-serif; fill: #1A202C; }
+    .title { font-size: 13px; font-weight: 700; }
+    .axis { font-size: 10.5px; fill: #4A5568; }
+    .tick { font-size: 10px; fill: #4A5568; }
+    .val { font-size: 10px; font-weight: 700; }
+    .val-m { font-size: 9.8px; fill: #4A5568; }
+    .leg { font-size: 10px; fill: #2D3748; }
+  </style>
+  <rect x="0" y="0" width="980" height="345" fill="#FFFFFF"/>
+<text class="title" x="18" y="28">A | Plato's Key em escala (N=200: 140 cal. / 60 teste)</text>
+<line x1="60" y1="270.0" x2="495" y2="270.0" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="52" y="273.0" text-anchor="end">0%</text>
+<line x1="60" y1="216.3" x2="495" y2="216.3" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="52" y="219.3" text-anchor="end">20%</text>
+<line x1="60" y1="162.7" x2="495" y2="162.7" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="52" y="165.7" text-anchor="end">40%</text>
+<line x1="60" y1="109.0" x2="495" y2="109.0" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="52" y="112.0" text-anchor="end">60%</text>
+<line x1="60" y1="55.4" x2="495" y2="55.4" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="52" y="58.4" text-anchor="end">80%</text>
+<line x1="60" y1="50" x2="60" y2="270" stroke="#1A202C" stroke-width="1"/>
+<line x1="60" y1="270" x2="495" y2="270" stroke="#1A202C" stroke-width="1"/>
+<text class="axis" transform="translate(18,160.0) rotate(-90)" text-anchor="middle">Acerto em 60 fatos (%)</text>
+<rect x="80" y="149.3" width="22" height="120.7" fill="#2F5D9E"/>
+<text class="val" x="91" y="145,3" text-anchor="middle" style="fill:#2F5D9E">45,0</text>
+<rect x="106" y="82.2" width="22" height="187.8" fill="#D9822B"/>
+<text class="val" x="117" y="78,2" text-anchor="middle" style="fill:#D9822B">70,0</text>
+<text class="tick" x="104" y="285" text-anchor="middle" style="fill:#1A202C;font-weight:600">Doador</text>
+<text class="tick" x="104" y="298" text-anchor="middle">Qwen2.5</text>
+<rect x="166" y="162.7" width="22" height="107.3" fill="#2F5D9E"/>
+<text class="val" x="177" y="158,7" text-anchor="middle" style="fill:#2F5D9E">40,0</text>
+<rect x="192" y="149.3" width="22" height="120.7" fill="#D9822B"/>
+<text class="val" x="203" y="145,3" text-anchor="middle" style="fill:#D9822B">45,0</text>
+<text class="tick" x="190" y="285" text-anchor="middle" style="fill:#1A202C;font-weight:600">Baseline</text>
+<text class="tick" x="190" y="298" text-anchor="middle">V5+DPO</text>
+<rect x="252" y="176.1" width="22" height="93.9" fill="#2F5D9E"/>
+<text class="val" x="263" y="172,1" text-anchor="middle" style="fill:#2F5D9E">35,0</text>
+<rect x="278" y="211.8" width="22" height="58.2" fill="#C53030"/>
+<text class="val" x="289" y="207,8" text-anchor="middle" style="fill:#C53030">21,7</text>
+<text class="tick" x="276" y="285" text-anchor="middle" style="fill:#1A202C;font-weight:600">Procrustes</text>
+<text class="tick" x="276" y="298" text-anchor="middle">(k=64)</text>
+<rect x="338" y="198.4" width="22" height="71.6" fill="#2F5D9E"/>
+<text class="val" x="349" y="194,4" text-anchor="middle" style="fill:#2F5D9E">26,7</text>
+<text class="tick" x="362" y="285" text-anchor="middle" style="fill:#1A202C;font-weight:600">Controle</text>
+<text class="tick" x="362" y="298" text-anchor="middle">Permut.</text>
+<rect x="424" y="225.2" width="22" height="44.8" fill="#2F5D9E"/>
+<text class="val" x="435" y="221,2" text-anchor="middle" style="fill:#2F5D9E">16,7</text>
+<text class="tick" x="448" y="285" text-anchor="middle" style="fill:#1A202C;font-weight:600">Controle</text>
+<text class="tick" x="448" y="298" text-anchor="middle">Haar</text>
+<rect x="330" y="102" width="142" height="36" rx="4" fill="#FFF5F5" stroke="#C53030" stroke-width="0.9"/>
+<text class="val" x="401" y="117" text-anchor="middle" style="fill:#C53030">p = 0,00012</text>
+<text class="tick" x="401" y="131" text-anchor="middle" style="fill:#C53030">Paráfrases: +0 / −14</text>
+<line x1="340" y1="138" x2="294" y2="202" stroke="#C53030" stroke-width="1.2"/>
+<rect x="348" y="58" width="11" height="10" fill="#2F5D9E"/>
+<text class="leg" x="364" y="67">Canônico (60)</text>
+<rect x="348" y="75" width="11" height="10" fill="#D9822B"/>
+<text class="leg" x="364" y="84">Paráfrase inédita (60)</text>
+<text class="title" x="540" y="28">B | Escrita fechada Engram L7 (pinv W_v)</text>
+<line x1="580" y1="246.4" x2="905" y2="246.4" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="572" y="249.4" text-anchor="end" style="fill:#2F5D9E">14</text>
+<line x1="580" y1="183.6" x2="905" y2="183.6" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="572" y="186.6" text-anchor="end" style="fill:#2F5D9E">18</text>
+<line x1="580" y1="120.7" x2="905" y2="120.7" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="572" y="123.7" text-anchor="end" style="fill:#2F5D9E">22</text>
+<line x1="580" y1="89.3" x2="905" y2="89.3" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="572" y="92.3" text-anchor="end" style="fill:#2F5D9E">24</text>
+<text class="tick" x="913" y="262,4" text-anchor="start" style="fill:#C53030">+0,0</text>
+<text class="tick" x="913" y="191,4" text-anchor="start" style="fill:#C53030">+1,0</text>
+<text class="tick" x="913" y="120,4" text-anchor="start" style="fill:#C53030">+2,0</text>
+<text class="tick" x="913" y="84,9" text-anchor="start" style="fill:#C53030">+2,5</text>
+<line x1="580" y1="50" x2="580" y2="270" stroke="#2F5D9E" stroke-width="1.1"/>
+<line x1="905" y1="50" x2="905" y2="270" stroke="#C53030" stroke-width="1.1"/>
+<line x1="580" y1="270" x2="905" y2="270" stroke="#1A202C" stroke-width="1"/>
+<polyline fill="none" stroke="#2F5D9E" stroke-width="2.3" points="602.0,89.3 710.1,167.9 818.2,199.3 883.0,199.3"/>
+<polyline fill="none" stroke="#C53030" stroke-width="2.1" stroke-dasharray="5,3" points="602.0,259.4 710.1,178.5 818.2,106.1 883.0,93.3"/>
+<circle cx="602.0" cy="89.3" r="4.2" fill="#2F5D9E"/>
+<text class="val" x="602.0" y="81.3" text-anchor="middle" style="fill:#2F5D9E">24/24</text>
+<rect x="598.4" y="255.8" width="7.2" height="7.2" fill="#C53030"/>
+<text class="tick" x="602.0" y="286" text-anchor="middle">0</text>
+<circle cx="710.1" cy="167.9" r="4.2" fill="#2F5D9E"/>
+<text class="val" x="710.1" y="159.9" text-anchor="middle" style="fill:#2F5D9E">19/24</text>
+<rect x="706.5" y="174.9" width="7.2" height="7.2" fill="#C53030"/>
+<text class="val" x="710,1" y="193,5" text-anchor="middle" style="fill:#C53030">+1,14</text>
+<text class="tick" x="710.1" y="286" text-anchor="middle">5</text>
+<circle cx="818.2" cy="199.3" r="4.2" fill="#2F5D9E"/>
+<text class="val" x="818.2" y="191.3" text-anchor="middle" style="fill:#2F5D9E">17/24</text>
+<rect x="814.6" y="102.5" width="7.2" height="7.2" fill="#C53030"/>
+<text class="val" x="818,2" y="121,1" text-anchor="middle" style="fill:#C53030">+2,16</text>
+<text class="tick" x="818.2" y="286" text-anchor="middle">10</text>
+<circle cx="883.0" cy="199.3" r="4.2" fill="#2F5D9E"/>
+<text class="val" x="883.0" y="191.3" text-anchor="middle" style="fill:#2F5D9E">17/24</text>
+<rect x="879.4" y="89.7" width="7.2" height="7.2" fill="#C53030"/>
+<text class="val" x="883,0" y="84,3" text-anchor="middle" style="fill:#C53030">+2,34</text>
+<text class="tick" x="883.0" y="286" text-anchor="middle">13</text>
+<rect x="615" y="222" width="235" height="28" rx="4" fill="#FFF5F5" stroke="#C53030" stroke-width="0.9"/>
+<text class="val" x="732" y="240" text-anchor="middle" style="fill:#C53030">Sucesso direto nos editados: 0/5, 0/10, 0/13 (0%)</text>
+<text class="axis" x="742.5" y="308" text-anchor="middle">Nº de fatos escritos na Engram L7 (M)</text>
+<text class="axis" transform="translate(540,160.0) rotate(-90)" text-anchor="middle" style="fill:#2F5D9E">Fatos não-editados retidos (/24)</text>
+<text class="axis" transform="translate(956,160.0) rotate(90)" text-anchor="middle" style="fill:#C53030">ΔBPB colateral (×10⁻³)</text>
+</svg>

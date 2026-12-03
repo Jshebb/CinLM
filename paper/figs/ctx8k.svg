@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="980" height="340" viewBox="0 0 980 340">
+  <style>
+    text { font-family: "Segoe UI", Arial, Helvetica, sans-serif; fill: #1A202C; }
+    .title { font-size: 13px; font-weight: 700; }
+    .axis { font-size: 10.5px; fill: #4A5568; }
+    .tick { font-size: 10px; fill: #4A5568; }
+    .val { font-size: 10px; font-weight: 700; }
+    .val-m { font-size: 9.8px; fill: #4A5568; }
+    .leg { font-size: 10px; fill: #2D3748; }
+  </style>
+  <rect x="0" y="0" width="980" height="340" fill="#FFFFFF"/>
+<text class="title" x="18" y="28">A | Recordação contrafactual até 7.168 tokens (28× SWA, 100% acerto)</text>
+<rect x="185.8" y="50" width="321.2" height="220" fill="#DDE3EC" opacity="0.55"/>
+<text class="tick" x="346.4" y="65" text-anchor="middle">Além do contexto original de 2.048 tokens</text>
+<line x1="62" y1="270.0" x2="507" y2="270.0" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="54" y="273.0" text-anchor="end">6</text>
+<line x1="62" y1="222.2" x2="507" y2="222.2" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="54" y="225.2" text-anchor="end">7</text>
+<line x1="62" y1="174.3" x2="507" y2="174.3" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="54" y="177.3" text-anchor="end">8</text>
+<line x1="62" y1="126.5" x2="507" y2="126.5" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="54" y="129.5" text-anchor="end">9</text>
+<line x1="62" y1="78.7" x2="507" y2="78.7" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="54" y="81.7" text-anchor="end">10</text>
+<line x1="62" y1="50" x2="62" y2="270" stroke="#1A202C" stroke-width="1"/>
+<line x1="62" y1="270" x2="507" y2="270" stroke="#1A202C" stroke-width="1"/>
+<polyline fill="none" stroke="#8A8F98" stroke-width="2" stroke-dasharray="5,3" points="87.0,208.1 152.8,200.6 218.7,204.0 284.5,201.7 350.3,211.5 416.2,188.5 482.0,201.3"/>
+<polyline fill="none" stroke="#2F5D9E" stroke-width="2.4" points="87.0,125.8 152.8,112.4 218.7,112.8 284.5,109.2 350.3,106.4 416.2,97.8 482.0,111.7"/>
+<circle cx="87.0" cy="208.1" r="3.6" fill="#8A8F98"/>
+<rect x="83.4" y="122.2" width="7.2" height="7.2" fill="#2F5D9E"/>
+<text class="val" x="87,0" y="116,8" text-anchor="middle" style="fill:#2F5D9E">+9,02</text>
+<text class="tick" x="87.0" y="286" text-anchor="middle">512</text>
+<circle cx="152.8" cy="200.6" r="3.6" fill="#8A8F98"/>
+<rect x="149.2" y="108.8" width="7.2" height="7.2" fill="#2F5D9E"/>
+<text class="val" x="152,8" y="103,4" text-anchor="middle" style="fill:#2F5D9E">+9,29</text>
+<text class="tick" x="152.8" y="286" text-anchor="middle">1.280</text>
+<circle cx="218.7" cy="204.0" r="3.6" fill="#8A8F98"/>
+<rect x="215.1" y="109.2" width="7.2" height="7.2" fill="#2F5D9E"/>
+<text class="val" x="218,7" y="103,8" text-anchor="middle" style="fill:#2F5D9E">+9,29</text>
+<text class="tick" x="218.7" y="286" text-anchor="middle">2.048</text>
+<circle cx="284.5" cy="201.7" r="3.6" fill="#8A8F98"/>
+<rect x="280.9" y="105.6" width="7.2" height="7.2" fill="#2F5D9E"/>
+<text class="val" x="284,5" y="100,2" text-anchor="middle" style="fill:#2F5D9E">+9,36</text>
+<text class="tick" x="284.5" y="286" text-anchor="middle">3.072</text>
+<circle cx="350.3" cy="211.5" r="3.6" fill="#8A8F98"/>
+<rect x="346.7" y="102.8" width="7.2" height="7.2" fill="#2F5D9E"/>
+<text class="val" x="350,3" y="97,4" text-anchor="middle" style="fill:#2F5D9E">+9,42</text>
+<text class="tick" x="350.3" y="286" text-anchor="middle">4.096</text>
+<circle cx="416.2" cy="188.5" r="3.6" fill="#8A8F98"/>
+<rect x="412.6" y="94.2" width="7.2" height="7.2" fill="#2F5D9E"/>
+<text class="val" x="416,2" y="88,8" text-anchor="middle" style="fill:#2F5D9E">+9,60</text>
+<text class="tick" x="416.2" y="286" text-anchor="middle">6.144</text>
+<circle cx="482.0" cy="201.3" r="3.6" fill="#8A8F98"/>
+<rect x="478.4" y="108.1" width="7.2" height="7.2" fill="#2F5D9E"/>
+<text class="val" x="482,0" y="102,7" text-anchor="middle" style="fill:#2F5D9E">+9,31</text>
+<text class="tick" x="482.0" y="286" text-anchor="middle">7.168</text>
+<text class="axis" x="284.5" y="308" text-anchor="middle">Distância chave–consulta (tokens)</text>
+<text class="axis" transform="translate(20,160.0) rotate(-90)" text-anchor="middle">Margem média de logit</text>
+<line x1="74" y1="238" x2="94" y2="238" stroke="#8A8F98" stroke-width="2" stroke-dasharray="4,2"/>
+<text class="leg" x="100" y="242">YaRN zero-shot (0 passos)</text>
+<line x1="74" y1="256" x2="94" y2="256" stroke="#2F5D9E" stroke-width="2.4"/>
+<text class="leg" x="100" y="260">YaRN + LoRA Global (80 passos, 0,071%)</text>
+<text class="title" x="550" y="28">B | BPB Wikipédia PT-BR (7 artigos, 312,8 KB)</text>
+<line x1="590" y1="232.1" x2="955" y2="232.1" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="582" y="235,1" text-anchor="end">0,875</text>
+<line x1="590" y1="194.1" x2="955" y2="194.1" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="582" y="197,1" text-anchor="end">0,880</text>
+<line x1="590" y1="156.2" x2="955" y2="156.2" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="582" y="159,2" text-anchor="end">0,885</text>
+<line x1="590" y1="118.3" x2="955" y2="118.3" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="582" y="121,3" text-anchor="end">0,890</text>
+<line x1="590" y1="80.3" x2="955" y2="80.3" stroke="#CBD5E0" stroke-dasharray="3,3"/>
+<text class="tick" x="582" y="83,3" text-anchor="end">0,895</text>
+<line x1="590" y1="50" x2="590" y2="270" stroke="#1A202C" stroke-width="1"/>
+<line x1="590" y1="270" x2="955" y2="270" stroke="#1A202C" stroke-width="1"/>
+<rect x="606" y="207.6" width="44" height="62.4" fill="#2B7A78"/>
+<text class="val-m" x="628" y="201,6" text-anchor="middle">0,8782</text>
+<text class="tick" x="628" y="285" text-anchor="middle" style="fill:#1A202C;font-weight:400">V5+DPO</text>
+<text class="tick" x="628" y="298" text-anchor="middle">2K orig.</text>
+<rect x="678" y="92.4" width="44" height="177.6" fill="#8A8F98"/>
+<text class="val-m" x="700" y="86,4" text-anchor="middle">0,8934</text>
+<text class="tick" x="700" y="285" text-anchor="middle" style="fill:#1A202C;font-weight:400">YaRN 0-sh</text>
+<text class="tick" x="700" y="298" text-anchor="middle">W=2.048</text>
+<rect x="750" y="148.0" width="44" height="122.0" fill="#A0AEC0"/>
+<text class="val-m" x="772" y="142,0" text-anchor="middle">0,8861</text>
+<text class="tick" x="772" y="285" text-anchor="middle" style="fill:#1A202C;font-weight:400">YaRN 0-sh</text>
+<text class="tick" x="772" y="298" text-anchor="middle">W=8.192</text>
+<rect x="822" y="168.8" width="44" height="101.2" fill="#2F5D9E"/>
+<text class="val-m" x="844" y="162,8" text-anchor="middle">0,8833</text>
+<text class="tick" x="844" y="285" text-anchor="middle" style="fill:#1A202C;font-weight:400">8K LoRA</text>
+<text class="tick" x="844" y="298" text-anchor="middle">W=2.048</text>
+<rect x="894" y="216.0" width="44" height="54.0" fill="#3C8D5A"/>
+<text class="val" x="916" y="210,0" text-anchor="middle" style="fill:#3C8D5A">0,8771</text>
+<text class="tick" x="916" y="285" text-anchor="middle" style="fill:#1A202C;font-weight:700">8K LoRA</text>
+<text class="tick" x="916" y="298" text-anchor="middle">W=8.192</text>
+</svg>
