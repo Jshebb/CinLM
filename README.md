@@ -1,13 +1,17 @@
-# CinLM — Modelo de Linguagem Esparso de 1B para Português do Brasil (Interpretável por Construção)
+# CinLM — Plataforma Aberta de Pesquisa em Modelos Esparsos de 1B para PT-BR (Interpretável por Construção)
 
-**CinLM** é uma família aberta (Apache 2.0) de *Small Language Models* em **Português do Brasil (PT-BR)** treinada do zero com orçamento de GPU única — projetada desde o dia 0 para combinar **eficiência esparsa**, **interpretabilidade mecanística nativa** e **execução local em hardware doméstico** ($\approx 1{,}91\text{–}2{,}02\text{ GB}$ em BF16).
+**CinLM** é uma **plataforma aberta de pesquisa** (código Apache 2.0) e família de *Small Language Models* em **Português do Brasil (PT-BR)** treinada do zero com orçamento de GPU única — projetada para estudar **arquiteturas esparsas**, **interpretabilidade mecanística nativa** e **pós-treino/extensão de contexto em hardware doméstico** ($\approx 1{,}91\text{–}2{,}02\text{ GB}$ em BF16).
+
+> **Posicionamento honesto:** o CinLM é uma **plataforma experimental de pesquisa e interpretabilidade**, não um *chatbot* de produção (com 204M de parâmetros ativos e 2,0B tokens de pré-treino, a nota absoluta em conversa aberta selada ainda é modesta: `21,2%`).
 
 O modelo principal, **`CinLM-1B-A200M`** (**1,01B** parâmetros totais / **204M** ativos por token), foi:
 1. **Pré-treinado do zero** em **2,0B de tokens** (PT-BR + educacional) + SFT híbrido (`Modo: direto.` / `Modo: pensar.`) + RSI verificável em **1× NVIDIA A100 (Google Colab)**;
-2. **Acelerado (`6,4×`), alinhado para conversação sem esquecimento (`V5_ACT_DPO`), estendido $4\times$ em contexto (`2.048 → 8.192` via YaRN) e auditado em escala ($N=200$)** inteiramente em **1× GPU doméstica de notebook de 12 GB (NVIDIA RTX 5070 Ti, Blackwell `sm_120`, BF16)**;
-3. **Validado em inferência local** tanto na RTX 5070 Ti (`1,91 GB` VRAM, Web UI + API OpenAI) quanto em **Apple A18 Pro (8 GB unificados, MPS FP16, `29,4 tok/s`, `3,39 GB` RSS)**.
+2. **Acelerado (`6,4×` sobre nossa própria implementação de referência em PyTorch), ajustado para conversação sem esquecimento mensurável de BPB (`V5_ACT_DPO`), estendido $4\times$ em contexto (`2.048 → 8.192` via YaRN) e auditado em escala ($N=200$)** inteiramente em **1× GPU doméstica de notebook de 12 GB (NVIDIA RTX 5070 Ti, Blackwell `sm_120`, BF16)**;
+3. **Validado em inferência local** na RTX 5070 Ti (`1,91 GB` VRAM, Web UI + API OpenAI) e em **Apple A18 Pro (8 GB unificados, MPS FP16, `29,4 tok/s`, `3,39 GB` RSS)**.
 
-> **Relatório Técnico Completo (IEEE, PT-BR + Abstract EN):** [`paper/cinlm_ieee_preliminary.tex`](paper/cinlm_ieee_preliminary.tex) (pronto para `pdfLaTeX` no Overleaf, com 11 figuras TikZ/pgfplots nativas + gerador vetorial em [`paper/generate_figures.py`](paper/generate_figures.py)).
+> **Pesos & Relatório Técnico:**
+> - **Pesos (`V5_ACT_DPO`, BF16 `safetensors`, 1,92 GB, Apache 2.0):** *publicação no Hugging Face em breve* (a exportação reprodutível está pronta em [`scripts/export_hf.py`](scripts/export_hf.py)).
+> - **Relatório Técnico (IEEE, PT-BR + Abstract EN):** código-fonte completo em [`paper/cinlm_ieee_preliminary.tex`](paper/cinlm_ieee_preliminary.tex) (compila direto no Overleaf; PDF compilado será adicionado em `paper/`). Todas as 11 figuras vetoriais estão em [`paper/figs/`](paper/figs/) e [`paper/generate_figures.py`](paper/generate_figures.py).
 
 ---
 
@@ -30,11 +34,11 @@ Cada bloco $\ell \in \{0, \dots, L-1\}$ opera sobre um **fluxo residual único e
 
 ## Principais Resultados Objetivos (Rastreáveis ao Artigo)
 
-### 1. Pré-treino e BPB sem truncamento (Wikipédia PT-BR, 6 artigos, 204 KB)
-Com apenas **2,0B de tokens**, o `CinLM-1B-Base` atingiu **`0,8380` BPB** (sem truncamento, $W=2.048$, passo $1.024$), superando `Qwen3-0.6B-Base` (`0,8961`, 36T), `Qwen2.5-0.5B` (`0,9258`, 18T) e `SmolLM2-360M` (`1,2116`, 4T), e ficando 3,3% atrás do `Tucano-160m` (`0,8113`, 169B).
+### 1. Pré-treino e BPB sem truncamento (teste pequeno na Wikipédia PT-BR: 6 artigos, 204 KB)
+Num teste pequeno sem truncamento ($W=2.048$, passo $1.024$, 6 artigos da Wikipédia PT-BR de 2023, sujeito a possível risco de contaminação), o `CinLM-1B-Base` (treinado em **2,0B de tokens**) atingiu **`0,8380` BPB** — abaixo dos multilíngues `Qwen3-0.6B-Base` (`0,8961`, 36T), `Qwen2.5-0.5B` (`0,9258`, 18T) e `SmolLM2-360M` (`1,2116`, 4T), mas **atrás** dos modelos especializados em português **`Tucano-160m` (`0,8113`, 169B)** e **`Tucano-1b1` (`0,6722`, 250B)**.
 
-### 2. Aceleração `6,4×` em Blackwell & Sonda de Feedback A/B/C/D (RTX 5070 Ti)
-- **Otimização (`torch._grouped_mm` + SWA $T=1$ sem máscara + `repetition_penalty` vetorizado na GPU):** avaliação ponta a ponta de 120 casos ($B=32$) caiu de **`356,9 s` (`31,5 tok/s`) para `55,8 s` (`203,7 tok/s`) — `6,4×` mais rápido** — com paridade exata de BPB (`0,8790 == 0,8790`).
+### 2. Aceleração `6,4×` sobre nossa referência PyTorch & Sonda A/B/C/D (RTX 5070 Ti)
+- **Otimização (`torch._grouped_mm` + SWA $T=1$ sem máscara + `repetition_penalty` vetorizado na GPU):** na avaliação ponta a ponta de 120 casos ($B=32$), o tempo caiu de **`356,9 s` (`31,5 tok/s`) para `55,8 s` (`203,7 tok/s`) — `6,4×` mais rápido em relação à nossa própria implementação de referência em PyTorch** (não comparado a motores dedicados como vLLM/TensorRT-LLM) — mantendo paridade exata de BPB (`0,8790 == 0,8790`).
 - **Sonda diagnóstica sem alterar pesos (99 falhas do `V0`):** crítica verbal sem solução (`C`) agregou apenas `+2,0 pp` sobre autorreflexão (`B`, `0/40` subjetivas), contra `+19,2 pp` com solução demonstrada (`D`) — justificando descartar SDPO e focar em LoRA + ACT-DPO.
 
 ![Aceleração Blackwell e Sonda A/B/C/D](paper/figs/probe_speed.png)
@@ -52,7 +56,7 @@ Benchmark versionado de **200 casos PT-BR** em 8 categorias ([`benchmarks/conver
 | `V4_ACT_SimPO` | 0,29% | 20,7% | 21,2 / 20,2 | 4 | **2** | 0,8837 | 0,2019 |
 | **`V5_ACT_DPO`** | **0,94% (união)** | **21,2%** | **21,2 / 22,6** | 5 | 4 | **0,8782** ($\Delta=-0{,}0008$) | **0,2118** |
 
-- **Rigores estatísticos (`V5_ACT_DPO` vs `V0` no selado):** Macro `+5,90 pp` (`+38,6%` rel., IC 95% *bootstrap* estratificado `[+0,35; +12,50]` pp); redução de `"Para "` (`14 → 4`, McNemar exato `p = 0,0129`); aprovação binária estrita `10/80 → 15/80` (`p = 0,1250`).
+- **Rigores estatísticos (`V5_ACT_DPO` vs `V0` no selado):** Macro `+5,90 pp` (`+38,6%` rel., IC 95% *bootstrap* estratificado `[+0,35; +12,50]` pp), **sem esquecimento mensurável de BPB** ($\Delta\text{BPB}=-0{,}0008$, dentro do ruído esperado em 313 KB); redução de `"Para "` (`14 → 4`, McNemar exato `p = 0,0129`); aprovação binária estrita `10/80 → 15/80` (`p = 0,1250`). Em termos absolutos, `21,2%` segue sendo um patamar de pesquisa (não um assistente pronto para produção).
 - **Resultado negativo documentado (`V7` *steering* residual sem treino):** degradou `dev.jsonl` de `16,6%` para `12,2%` ($J = 0,1171$) e foi descartado antes do teste selado.
 
 ![Fronteira de Pareto e Higiene no Teste Selado](paper/figs/pareto_sealed.png)

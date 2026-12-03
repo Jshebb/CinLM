@@ -22,6 +22,7 @@ try:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     import matplotlib.patches as patches
+    from matplotlib.ticker import FuncFormatter
     import numpy as np
     _HAS_MATPLOTLIB = True
 except Exception as _mpl_err:  # e.g., Windows Smart App Control blocking .pyd
@@ -450,7 +451,7 @@ def make_fig9_pareto_sealed() -> None:
 
     ax1.axvspan(0.8772, 0.87897, color="#E6F4EA", alpha=0.55, zorder=0)
     ax1.axvline(0.87897, color=CIN_GRAY, ls="--", lw=0.85, zorder=1)
-    ax1.text(0.87735, 14.35, "Sem esquecimento\n(ΔBPB ≤ 0)", fontsize=6.5, color=CIN_GREEN)
+    ax1.text(0.87735, 14.35, "Sem esquecimento\nmensurável (ΔBPB ≤ 0)", fontsize=6.3, color=CIN_GREEN)
 
     for name, bpb, macro, col, mk, ofs in variants:
         sz = 95 if mk == "*" else 38
@@ -460,6 +461,7 @@ def make_fig9_pareto_sealed() -> None:
 
     ax1.set_xlim(0.8772, 0.8852)
     ax1.set_ylim(13.8, 22.8)
+    ax1.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.3f}".replace(".", ",")))
     ax1.set_xlabel("BPB na Wikipédia PT-BR (menor é melhor)")
     ax1.set_ylabel("Macro conversação — teste selado (%)")
     ax1.set_title("A | Fronteira de Pareto (80 casos selados)", loc="left", fontsize=8.3, fontweight="bold")
@@ -479,6 +481,7 @@ def make_fig9_pareto_sealed() -> None:
     ax2.set_xticks(x)
     ax2.set_xticklabels(labels, fontsize=7.2)
     ax2.set_ylim(0, 17.5)
+    ax2.set_yticks([0, 5, 10, 15])
     ax2.set_ylabel("Ocorrências em 80 casos (menor é melhor)")
     ax2.set_title("B | Higiene conversacional no teste selado", loc="left", fontsize=8.3, fontweight="bold")
     ax2.legend(frameon=False, fontsize=6.8, loc="upper right")
@@ -524,6 +527,7 @@ def make_fig10_ctx8k() -> None:
     ax2.set_xticks(xb)
     ax2.set_xticklabels(conds, fontsize=6.7)
     ax2.set_ylim(0.870, 0.899)
+    ax2.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.3f}".replace(".", ",")))
     ax2.set_ylabel("BPB (menor é melhor)")
     ax2.set_title("B | BPB Wikipédia PT-BR (7 artigos, 312,8 KB)", loc="left", fontsize=8.1, fontweight="bold")
     ax2.grid(axis="y", ls=":", alpha=0.45)
@@ -583,7 +587,9 @@ def make_fig11_plato_scale() -> None:
     ax2.set_xticks(ms)
     ax2.set_xlim(-0.8, 14.2)
     ax2.set_ylim(12.2, 26.8)
+    ax2.set_yticks([14, 18, 22, 26])
     ax2_r.set_ylim(-0.15, 2.95)
+    ax2_r.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.1f}".replace(".", ",")))
     ax2.set_xlabel("Nº de fatos escritos na Engram L7 (M)")
     ax2.set_ylabel("Fatos retidos (de 24)", color=CIN_BLUE)
     ax2_r.set_ylabel("ΔBPB colateral (×10⁻³)", color=CIN_RED)
