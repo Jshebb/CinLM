@@ -1,0 +1,17 @@
+{
+  "file": "test.jsonl",
+  "sealed": true,
+  "warning": "DO NOT OPEN, INSPECT, OR TUNE ON THIS FILE. Only run eval_conversation.py --allow-sealed-test after freezing final V0..V8 variants.",
+  "n_cases": 80,
+  "category_counts": {
+    "context_retention": 12,
+    "clarification_needed": 8,
+    "clarification_unnecessary": 8,
+    "knowledge_abstention": 12,
+    "self_correction": 8,
+    "naturalness": 12,
+    "instruction_following": 12,
+    "multiturn_consistency": 8
+  },
+  "sha256": "15e1a8fc5a413c3ebe3ddf746c57ff1424a150559d1995e7197a26eb6cda52f7"
+}

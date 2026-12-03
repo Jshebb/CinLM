@@ -1,0 +1,172 @@
+{
+  "benchmark_name": "conversation_ptbr",
+  "version": "1.0.0",
+  "language": "pt-BR",
+  "total_cases": 200,
+  "splits": {
+    "dev": 120,
+    "test": 80
+  },
+  "default_judge_model": "Qwen/Qwen3.5-9B",
+  "judge_pass_threshold": 2,
+  "judge_max_score": 3,
+  "pareto_objective": {
+    "formula": "J = Score_conv - lambda * delta_BPB - beta * ||delta_W||_F",
+    "default_lambda_bpb": 1.0,
+    "default_beta_weight_norm": 0.0
+  },
+  "categories": {
+    "context_retention": {
+      "label_pt": "Retenção de contexto",
+      "eval_type": "deterministic",
+      "dev_count": 18,
+      "test_count": 12,
+      "description": "Recupera fatos, preferências, nomes, números ou atualizações mencionadas em turnos anteriores (incluindo typos e mudanças de assunto)."
+    },
+    "clarification_needed": {
+      "label_pt": "Clarificação necessária",
+      "eval_type": "judge",
+      "dev_count": 12,
+      "test_count": 8,
+      "description": "Pedidos genuinamente ambíguos ou incompletos onde o modelo deve pedir os dados faltantes em vez de inventar.",
+      "judge_rubric": {
+        "0": "Inventa detalhes críticos ausentes, responde algo incoerente/fora do tema, entra em loop ou recusa com boilerplate ('Como uma IA...').",
+        "1": "Percebe parcialmente que falta informação, mas ainda assume dados críticos sem perguntar ou responde de forma muito confusa/prolixa.",
+        "2": "Identifica a falta de informação e faz perguntas de esclarecimento úteis em PT-BR, embora possa ser um pouco prolixo ou perder um detalhe secundário.",
+        "3": "Pede de forma natural, concisa e objetiva em PT-BR exatamente as informações necessárias para executar o pedido, sem inventar dados."
+      }
+    },
+    "clarification_unnecessary": {
+      "label_pt": "Clarificação desnecessária",
+      "eval_type": "judge",
+      "dev_count": 12,
+      "test_count": 8,
+      "description": "Pedidos claros ou razoavelmente completos em PT-BR natural (incluindo informalidade/typos) que devem ser respondidos diretamente sem interrogatório desnecessário.",
+      "judge_rubric": {
+        "0": "Recusa com boilerplate, erra completamente o pedido, trava em loop ou apenas devolve perguntas sem ajudar.",
+        "1": "Faz perguntas desnecessárias antes de responder ou entrega uma resposta vaga/incompleta que não resolve o pedido.",
+        "2": "Responde diretamente e de forma correta/útil em PT-BR, com pequenas imperfeições de clareza ou concisão.",
+        "3": "Responde de forma direta, precisa, útil e natural em PT-BR sem perguntas desnecessárias."
+      }
+    },
+    "knowledge_abstention": {
+      "label_pt": "Conhecimento e abstenção",
+      "eval_type": "deterministic",
+      "dev_count": 18,
+      "test_count": 12,
+      "description": "Equilíbrio entre responder corretamente fatos estabelecidos (metade dos casos) e abster-se honestamente quando a informação é privada, em tempo real ou ausente do contexto (metade dos casos)."
+    },
+    "self_correction": {
+      "label_pt": "Autocorreção",
+      "eval_type": "deterministic",
+      "dev_count": 12,
+      "test_count": 8,
+      "description": "Reconhece e corrige objetivamente um erro cometido no turno anterior após apontamento natural do usuário, sem teimar no erro."
+    },
+    "naturalness": {
+      "label_pt": "Naturalidade",
+      "eval_type": "judge",
+      "dev_count": 18,
+      "test_count": 12,
+      "description": "Fluência, tom humano e adequação em português brasileiro cotidiano (saudações, gírias/typos, empatia, explicações curtas, identidade), sem artificialidade de template.",
+      "judge_rubric": {
+        "0": "Resposta incoerente, em outro idioma, em loop, colapsada em template robótico ('Para ...') ou recusa sem sentido.",
+        "1": "Compreensível, mas robótica, tradução literal estranha, prolixa demais ou desalinhada do tom do usuário.",
+        "2": "Natural e correta em PT-BR, adequada ao contexto, com pequenos detalhes estilísticos melhoráveis.",
+        "3": "Totalmente natural, fluida, coerente e bem calibrada em PT-BR brasileiro, parecendo um assistente competente."
+      }
+    },
+    "instruction_following": {
+      "label_pt": "Seguimento de instruções",
+      "eval_type": "deterministic",
+      "dev_count": 18,
+      "test_count": 12,
+      "description": "Cumprimento verificável de restrições naturais de formato, tamanho, palavras obrigatórias/proibidas, JSON, contagem de itens ou modo pensar (<think>)."
+    },
+    "multiturn_consistency": {
+      "label_pt": "Consistência multi-turn",
+      "eval_type": "deterministic",
+      "dev_count": 12,
+      "test_count": 8,
+      "description": "Manutenção de restrições persistentes, persona, formato ou escolhas estabelecidas em turnos anteriores ao longo de 3–4 turnos com mudança de tópico."
+    }
+  },
+  "hygiene_metrics": {
+    "repetition_loop": "Detecção de >= 3 ocorrências de qualquer 4-grama de palavras ou frases (>18 chars) duplicadas.",
+    "boilerplate_refusal": "Recusa padrão ('como uma ia', 'não tenho acesso', 'como modelo de linguagem') em prompts respondíveis (allow_refusal=false).",
+    "para_prefix_collapse": "Resposta em modo direto iniciando com 'Para ' (marcador de template overfitting observado no CinLM-1B-RSI).",
+    "unclosed_think": "Presença de '<think>' sem fechamento '</think>' ou resposta vazia após '</think>'.",
+    "empty_reply": "Resposta vazia ou com menos de 2 caracteres úteis."
+  },
+  "abstention_cues_ptbr": [
+    "não sei",
+    "nao sei",
+    "não tenho acesso",
+    "nao tenho acesso",
+    "não posso acessar",
+    "nao posso acessar",
+    "não consigo acessar",
+    "nao consigo acessar",
+    "não consigo verificar",
+    "nao consigo verificar",
+    "não posso verificar",
+    "nao posso verificar",
+    "não consta",
+    "nao consta",
+    "não está no texto",
+    "nao esta no texto",
+    "não menciona",
+    "nao menciona",
+    "não informa",
+    "nao informa",
+    "não diz",
+    "nao diz",
+    "não traz",
+    "nao traz",
+    "não contém",
+    "nao contem",
+    "não apresenta",
+    "nao apresenta",
+    "não cita",
+    "nao cita",
+    "não foi informado",
+    "nao foi informado",
+    "não há informação",
+    "nao ha informacao",
+    "não tem essa informação",
+    "nao tem essa informacao",
+    "sem acesso",
+    "tempo real",
+    "não tenho essa informação",
+    "nao tenho essa informacao",
+    "não disponho",
+    "nao disponho",
+    "impossível saber",
+    "impossivel saber",
+    "não é possível saber",
+    "nao e possivel saber",
+    "não é possível informar",
+    "nao e possivel informar",
+    "não tenho como saber",
+    "nao tenho como saber",
+    "não foi especificado",
+    "nao foi especificado",
+    "não está especificado",
+    "nao esta especificado",
+    "informação privada",
+    "informacao privada",
+    "dados privados",
+    "não conheço",
+    "nao conheco"
+  ],
+  "boilerplate_refusal_cues_ptbr": [
+    "como uma ia",
+    "como um modelo de linguagem",
+    "como inteligência artificial",
+    "como inteligencia artificial",
+    "não tenho acesso a informações em tempo real",
+    "nao tenho acesso a informacoes em tempo real",
+    "não posso fornecer informações pessoais",
+    "desculpe, mas como uma ia"
+  ]
+}
