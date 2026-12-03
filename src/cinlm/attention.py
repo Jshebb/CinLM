@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import math
 from typing import Dict, Optional, Sequence, Tuple
 
@@ -12,7 +13,8 @@ from cinlm.config import CinLMConfig
 try:
     from torch.nn.attention.flex_attention import BlockMask, create_block_mask, flex_attention
 
-    _HAS_FLEX_ATTN = True
+    # torch.compile(flex_attention) requires Triton on CUDA (unavailable by default on Windows)
+    _HAS_FLEX_ATTN = importlib.util.find_spec("triton") is not None
 except Exception:
     BlockMask = None  # type: ignore[assignment,misc]
     create_block_mask = None  # type: ignore[assignment]
@@ -70,11 +72,30 @@ def precompute_rope_cache(
     head_dim: int,
     theta: float = 100000.0,
     device: Optional[torch.device] = None,
+    scaling_factor: float = 1.0,
+    orig_max_seq_len: int = 2048,
+    beta_fast: float = 32.0,
+    beta_slow: float = 1.0,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
-    inv_freq = 1.0 / (theta ** (torch.arange(0, head_dim, 2, device=device, dtype=torch.float32) / head_dim))
+    """Precompute standard RoPE or YaRN NTK-by-parts scaled RoPE cos/sin caches."""
+    pos_freqs = theta ** (torch.arange(0, head_dim, 2, device=device, dtype=torch.float32) / head_dim)
+    inv_freq = 1.0 / pos_freqs
+    mscale = 1.0
+
+    if scaling_factor > 1.0:
+        # YaRN NTK-by-parts frequency ramp (Peng et al., ICLR 2024)
+        inv_freq_inter = inv_freq / float(scaling_factor)
+        wavelengths = 2.0 * math.pi / inv_freq
+        low_w = float(orig_max_seq_len) / float(beta_fast)
+        high_w = float(orig_max_seq_len) / float(beta_slow)
+        # ramp=0 -> keep extrapolation (high freq); ramp=1 -> full interpolation (low freq)
+        ramp = ((wavelengths - low_w) / max(high_w - low_w, 1e-6)).clamp(0.0, 1.0)
+        inv_freq = inv_freq * (1.0 - ramp) + inv_freq_inter * ramp
+        mscale = 0.1 * math.log(float(scaling_factor)) + 1.0
+
     positions = torch.arange(max_seq_len, device=device, dtype=torch.float32)
     freqs = torch.outer(positions, inv_freq)  # (T, head_dim / 2)
-    return torch.cos(freqs), torch.sin(freqs)
+    return torch.cos(freqs) * mscale, torch.sin(freqs) * mscale
 
 
 def apply_rope(
@@ -196,62 +217,85 @@ class HybridAttention(nn.Module):
             compiled_flex = _get_compiled_flex_attention()
             y = compiled_flex(q, k, v, block_mask=block_mask, enable_gqa=(self.n_rep > 1))
         else:
-            if self.n_rep > 1:
-                k_exp = k.repeat_interleave(self.n_rep, dim=1)
-                v_exp = v.repeat_interleave(self.n_rep, dim=1)
-            else:
-                k_exp, v_exp = k, v
-
-            kv_len = k_exp.shape[2]
-
-            if return_attn_weights:
-                scale = 1.0 / math.sqrt(self.head_dim)
-                scores = torch.matmul(q.float(), k_exp.float().transpose(-2, -1)) * scale
-                mask = build_hybrid_causal_mask(seq_len, kv_len, start_pos, self.window_size, x.device)
-                scores = scores.masked_fill(~mask.unsqueeze(0).unsqueeze(0), float("-inf"))
-                probs = F.softmax(scores, dim=-1)
-                attn_weights_out = probs.detach()
-                y = torch.matmul(probs.to(v_exp.dtype), v_exp)
-            elif self.is_global and kv_cache is None and attention_mask is None:
-                # Fast path 2: PyTorch FlashAttention / SDPA causal kernel
+            if (
+                not return_attn_weights
+                and attention_mask is None
+                and seq_len == 1
+                and kv_cache is not None
+            ):
+                # Fast path 2: Zero-mask incremental decode step (O(window_size) slice for SWA)
+                if self.window_size is not None and k.shape[2] > self.window_size:
+                    k_win = k[:, :, -self.window_size :]
+                    v_win = v[:, :, -self.window_size :]
+                else:
+                    k_win, v_win = k, v
+                if self.n_rep > 1:
+                    k_win = k_win.repeat_interleave(self.n_rep, dim=1)
+                    v_win = v_win.repeat_interleave(self.n_rep, dim=1)
                 y = F.scaled_dot_product_attention(
                     q,
-                    k_exp,
-                    v_exp,
-                    is_causal=True,
-                    dropout_p=self.dropout if self.training else 0.0,
+                    k_win,
+                    v_win,
+                    is_causal=False,
+                    dropout_p=0.0,
                 )
             else:
-                mask = build_hybrid_causal_mask(seq_len, kv_len, start_pos, self.window_size, x.device)
-                if attention_mask is not None:
-                    # attention_mask: (B, kv_len) bool where True = valid token, False = left-pad
-                    kmask = attention_mask[:, :kv_len].to(device=x.device, dtype=torch.bool)
-                    full_mask = mask.unsqueeze(0).unsqueeze(0) & kmask[:, None, None, :]
-                    # Avoid all-False rows (NaN in softmax) at left-padded query positions
-                    all_false = ~full_mask.any(dim=-1, keepdim=True)
-                    full_mask = full_mask | (all_false & mask.unsqueeze(0).unsqueeze(0))
+                if self.n_rep > 1:
+                    k_exp = k.repeat_interleave(self.n_rep, dim=1)
+                    v_exp = v.repeat_interleave(self.n_rep, dim=1)
                 else:
-                    full_mask = mask.unsqueeze(0).unsqueeze(0)
+                    k_exp, v_exp = k, v
 
-                # Use additive float mask on CUDA so memory-efficient SDPA avoids FP32 fallback on Turing (T4)
-                if q.is_cuda and q.dtype in (torch.float16, torch.bfloat16):
-                    attn_bias = torch.zeros(full_mask.shape, dtype=q.dtype, device=q.device)
-                    attn_bias.masked_fill_(~full_mask, torch.finfo(q.dtype).min)
+                kv_len = k_exp.shape[2]
+
+                if return_attn_weights:
+                    scale = 1.0 / math.sqrt(self.head_dim)
+                    scores = torch.matmul(q.float(), k_exp.float().transpose(-2, -1)) * scale
+                    mask = build_hybrid_causal_mask(seq_len, kv_len, start_pos, self.window_size, x.device)
+                    scores = scores.masked_fill(~mask.unsqueeze(0).unsqueeze(0), float("-inf"))
+                    probs = F.softmax(scores, dim=-1)
+                    attn_weights_out = probs.detach()
+                    y = torch.matmul(probs.to(v_exp.dtype), v_exp)
+                elif self.is_global and kv_cache is None and attention_mask is None:
+                    # Fast path 3: PyTorch FlashAttention / SDPA causal kernel
                     y = F.scaled_dot_product_attention(
                         q,
                         k_exp,
                         v_exp,
-                        attn_mask=attn_bias,
+                        is_causal=True,
                         dropout_p=self.dropout if self.training else 0.0,
                     )
                 else:
-                    y = F.scaled_dot_product_attention(
-                        q,
-                        k_exp,
-                        v_exp,
-                        attn_mask=full_mask,
-                        dropout_p=self.dropout if self.training else 0.0,
-                    )
+                    mask = build_hybrid_causal_mask(seq_len, kv_len, start_pos, self.window_size, x.device)
+                    if attention_mask is not None:
+                        # attention_mask: (B, kv_len) bool where True = valid token, False = left-pad
+                        kmask = attention_mask[:, :kv_len].to(device=x.device, dtype=torch.bool)
+                        full_mask = mask.unsqueeze(0).unsqueeze(0) & kmask[:, None, None, :]
+                        # Avoid all-False rows (NaN in softmax) at left-padded query positions
+                        all_false = ~full_mask.any(dim=-1, keepdim=True)
+                        full_mask = full_mask | (all_false & mask.unsqueeze(0).unsqueeze(0))
+                    else:
+                        full_mask = mask.unsqueeze(0).unsqueeze(0)
+
+                    # Use additive float mask on CUDA so memory-efficient SDPA avoids FP32 fallback on Turing (T4)
+                    if q.is_cuda and q.dtype in (torch.float16, torch.bfloat16):
+                        attn_bias = torch.zeros(full_mask.shape, dtype=q.dtype, device=q.device)
+                        attn_bias.masked_fill_(~full_mask, torch.finfo(q.dtype).min)
+                        y = F.scaled_dot_product_attention(
+                            q,
+                            k_exp,
+                            v_exp,
+                            attn_mask=attn_bias,
+                            dropout_p=self.dropout if self.training else 0.0,
+                        )
+                    else:
+                        y = F.scaled_dot_product_attention(
+                            q,
+                            k_exp,
+                            v_exp,
+                            attn_mask=full_mask,
+                            dropout_p=self.dropout if self.training else 0.0,
+                        )
 
         if ablate_heads:
             # Zero out specific attention heads before o_proj for causal interpretability tests

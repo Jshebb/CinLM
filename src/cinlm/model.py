@@ -31,6 +31,10 @@ class InterventionSpec:
     router_bias_patch: Dict[int, Dict[int, float]] = field(default_factory=dict)
     # Latent Transplant (Plato's Key): layer_idx -> (token_pos, replacement_vec[d_model])
     override_residual: Dict[int, Tuple[int, torch.Tensor]] = field(default_factory=dict)
+    # Activation Steering (V7 zero-training): layer_idx -> additive delta_vec[d_model]
+    add_residual: Dict[int, torch.Tensor] = field(default_factory=dict)
+    # Rank-1 Directional Abliteration (V7 refusal removal): layer_idx -> unit direction r_hat[d_model]
+    project_out_residual: Dict[int, torch.Tensor] = field(default_factory=dict)
 
 
 @dataclass
@@ -161,11 +165,20 @@ class CinLMBlock(nn.Module):
                 layer_tel["mlp_stats"] = mlp_stats
 
         x = x + ffn_out
-        if intervention is not None and self.layer_idx in intervention.override_residual:
-            pos, vec = intervention.override_residual[self.layer_idx]
-            if -x.size(1) <= pos < x.size(1):
-                x = x.clone()
-                x[:, pos, :] = vec.to(device=x.device, dtype=x.dtype)
+        if intervention is not None:
+            if self.layer_idx in intervention.project_out_residual:
+                r_hat = intervention.project_out_residual[self.layer_idx].to(device=x.device, dtype=torch.float32)
+                r_hat = r_hat / (r_hat.norm() + 1e-8)
+                proj = (x.float() @ r_hat).unsqueeze(-1) * r_hat
+                x = (x.float() - proj).to(dtype=x.dtype)
+            if self.layer_idx in intervention.add_residual:
+                delta = intervention.add_residual[self.layer_idx].to(device=x.device, dtype=x.dtype)
+                x = x + delta.view(1, 1, -1)
+            if self.layer_idx in intervention.override_residual:
+                pos, vec = intervention.override_residual[self.layer_idx]
+                if -x.size(1) <= pos < x.size(1):
+                    x = x.clone()
+                    x[:, pos, :] = vec.to(device=x.device, dtype=x.dtype)
         if capture_telemetry and layer_tel is not None:
             layer_tel["residual_post"] = x.detach()
 
@@ -217,7 +230,13 @@ class CinLM(nn.Module):
             self.mtp_projs = None
             self.mtp_out_norms = None
 
-        cos, sin = precompute_rope_cache(config.max_seq_len, config.head_dim, config.rope_theta)
+        cos, sin = precompute_rope_cache(
+            config.max_seq_len,
+            config.head_dim,
+            config.rope_theta,
+            scaling_factor=config.rope_scaling_factor,
+            orig_max_seq_len=config.rope_orig_max_seq_len,
+        )
         self.register_buffer("rope_cos", cos, persistent=False)
         self.register_buffer("rope_sin", sin, persistent=False)
 
@@ -287,6 +306,8 @@ class CinLM(nn.Module):
             )
 
         x = self.tok_emb(input_ids)
+        if self.gradient_checkpointing and self.training and not x.requires_grad:
+            x = x.detach().requires_grad_(True)
         emb_out = x.detach() if capture_telemetry else None
 
         new_kv_caches: List[Optional[Tuple[torch.Tensor, torch.Tensor]]] = []
@@ -517,16 +538,20 @@ class CinLM(nn.Module):
         for _ in range(max_new_tokens):
             step_logits = logits
             if repetition_penalty != 1.0:
-                step_logits = step_logits.clone()
-                for b in range(step_logits.size(0)):
-                    row_ids = seen_ids[b][cur_mask[b]] if cur_mask is not None else seen_ids[b]
-                    if row_ids.numel() == 0:
-                        continue
-                    uniq = torch.unique(row_ids)
-                    scores = step_logits[b, uniq]
-                    step_logits[b, uniq] = torch.where(
-                        scores > 0, scores / repetition_penalty, scores * repetition_penalty
-                    )
+                # Fully vectorized on-GPU repetition penalty (zero per-row torch.unique syncs)
+                if cur_mask is not None:
+                    seen_counts = torch.zeros(step_logits.shape, dtype=torch.int32, device=step_logits.device)
+                    seen_counts.scatter_add_(1, seen_ids, cur_mask.to(dtype=torch.int32))
+                    seen_mask = seen_counts > 0
+                else:
+                    seen_mask = torch.zeros_like(step_logits, dtype=torch.bool)
+                    seen_mask.scatter_(1, seen_ids, True)
+                penalized = torch.where(
+                    step_logits > 0,
+                    step_logits / repetition_penalty,
+                    step_logits * repetition_penalty,
+                )
+                step_logits = torch.where(seen_mask, penalized, step_logits)
 
             if temperature <= 0.0:
                 next_tok = torch.argmax(step_logits, dim=-1, keepdim=True)

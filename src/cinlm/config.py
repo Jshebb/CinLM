@@ -24,6 +24,8 @@ class CinLMConfig:
     n_kv_heads: int = 2
     max_seq_len: int = 2048
     rope_theta: float = 100000.0
+    rope_scaling_factor: float = 1.0
+    rope_orig_max_seq_len: int = 2048
     rms_norm_eps: float = 1e-6
     tie_word_embeddings: bool = True
     dropout: float = 0.0

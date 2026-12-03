@@ -5,6 +5,9 @@ __pycache__/
 .pytest_cache/
 runs/
 artifacts/
+checkpoints/
+data/
+eval_outputs/
 *.pt
 *.safetensors
 .DS_Store

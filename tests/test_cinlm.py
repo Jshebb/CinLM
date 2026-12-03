@@ -547,6 +547,12 @@ def test_rsi_verifiers_and_platos_key_procrustes() -> None:
         g_batch = model.generate(p_batched, max_new_tokens=4, temperature=0.0, attention_mask=mask_batched)[:, 8:]
     assert torch.equal(g_short[0], g_batch[0]), f"Left-padded row 0 mismatch: {g_short[0]} vs {g_batch[0]}"
     assert torch.equal(g_long[0], g_batch[1]), f"Unpadded row 1 mismatch: {g_long[0]} vs {g_batch[1]}"
+    with torch.no_grad():
+        g_short_r = model.generate(p_short, max_new_tokens=4, temperature=0.0, repetition_penalty=1.18)[:, 5:]
+        g_batch_r = model.generate(
+            p_batched, max_new_tokens=4, temperature=0.0, repetition_penalty=1.18, attention_mask=mask_batched
+        )[:, 8:]
+    assert torch.equal(g_short_r[0], g_batch_r[0]), "Left-padded repetition_penalty mismatch"
 
     # Verify sliding-window BPB scores 100% of long docs (exact N-1 tokens, zero truncation/double-count)
     bpb_spec = importlib.util.spec_from_file_location("benchmark_bpb", root / "scripts" / "benchmark_bpb.py")
@@ -575,3 +581,113 @@ def test_rsi_verifiers_and_platos_key_procrustes() -> None:
         )
         assert n_tok_long == len(long_ids) - 1, f"Expected {len(long_ids)-1} scored tokens, got {n_tok_long}"
         assert nll_sw_long > nll_sw_short > 0.0
+
+
+def test_grouped_moe_cuda_parity_and_v7_steering_hooks() -> None:
+    """Verify V7 residual steering/abliteration hooks and CUDA BF16 grouped_mm MoE parity."""
+    torch.manual_seed(21)
+    cfg = get_preset_config("smoke")
+    model = CinLM(cfg).eval()
+    x = torch.randint(0, cfg.vocab_size, (2, 16))
+    with torch.no_grad():
+        base_out = model(x, capture_telemetry=True)
+        r_dir = torch.randn(cfg.d_model)
+        r_hat = r_dir / r_dir.norm()
+        abl_out = model(
+            x,
+            intervention=InterventionSpec(project_out_residual={1: r_hat}),
+            capture_telemetry=True,
+        )
+        # Layer 1 post-residual must be orthogonal to r_hat
+        dot_after = (abl_out["telemetry"]["layers"][1]["residual_post"].float() @ r_hat).abs().max().item()
+        assert dot_after < 1e-4, f"Rank-1 abliteration failed orthogonality: {dot_after}"
+
+        steer_out = model(x, intervention=InterventionSpec(add_residual={1: torch.ones(cfg.d_model) * 0.5}))
+        assert (steer_out["logits"] - base_out["logits"]).abs().max().item() > 1e-2
+
+    if torch.cuda.is_available() and torch.cuda.is_bf16_supported():
+        dev = torch.device("cuda")
+        moe = SparseReLU2MoE(cfg, layer_idx=0).to(device=dev, dtype=torch.bfloat16).eval()
+        xc = torch.randn(2, 17, cfg.d_model, device=dev, dtype=torch.bfloat16)
+        with torch.no_grad():
+            y_grouped, tel_g = moe(xc, return_telemetry=True)
+            # Force fallback path and compare bit/BF16 parity
+            orig = moe._can_use_grouped_mm
+            moe._can_use_grouped_mm = lambda _t: False  # type: ignore[method-assign]
+            y_loop, tel_l = moe(xc, return_telemetry=True)
+            moe._can_use_grouped_mm = orig  # type: ignore[method-assign]
+        max_diff = (y_grouped - y_loop).float().abs().max().item()
+        assert max_diff < 5e-2, f"CUDA grouped_mm vs loop mismatch: {max_diff}"
+        assert tel_g is not None and tel_l is not None
+        assert (tel_g["routed_relu2_zero_frac"] - tel_l["routed_relu2_zero_frac"]).abs().max().item() < 1e-3
+
+
+def test_lora_broad_expert_selective_router_only_and_exact_merge() -> None:
+    """Verify V2 (broad LoRA), V5 (expert_selective LoRA), V6 (router_only), and exact weight merge."""
+    from cinlm.lora import LoRALinear, apply_cinlm_tuning_mode, merge_lora_inplace
+
+    torch.manual_seed(33)
+    cfg = get_preset_config("smoke")
+    x = torch.randint(0, cfg.vocab_size, (2, 16))
+
+    # 1. Broad LoRA: zero-init exact parity -> train step -> exact merge parity
+    m_broad = CinLM(cfg).eval()
+    with torch.no_grad():
+        base_logits = m_broad(x)["logits"].clone()
+    stats = apply_cinlm_tuning_mode(m_broad, "broad", rank=4, alpha=8.0, dropout=0.0)
+    assert stats["trainable_params"] > 0 and stats["trainable_params"] < stats["total_params"]
+    with torch.no_grad():
+        init_logits = m_broad(x)["logits"]
+    assert (base_logits - init_logits).abs().max().item() < 1e-5
+
+    m_broad.train()
+    opt = torch.optim.AdamW([p for p in m_broad.parameters() if p.requires_grad], lr=1e-2)
+    for _ in range(3):
+        opt.zero_grad(set_to_none=True)
+        loss = m_broad(x, labels=x)["loss"]
+        loss.backward()
+        opt.step()
+
+    m_broad.eval()
+    with torch.no_grad():
+        pre_merge = m_broad(x)["logits"].clone()
+    delta_fro = merge_lora_inplace(m_broad)
+    assert delta_fro > 0.0
+    assert not any(isinstance(mod, LoRALinear) for mod in m_broad.modules())
+    with torch.no_grad():
+        post_merge = m_broad(x)["logits"]
+    assert (pre_merge - post_merge).abs().max().item() < 1e-4
+
+    # 2. Expert-selective LoRA (V5)
+    m_exp = CinLM(cfg)
+    sel = {i: [0, 1] for i in range(cfg.n_layers)}
+    s5 = apply_cinlm_tuning_mode(m_exp, "expert_selective", rank=4, alpha=8.0, dropout=0.0, selected_experts_by_layer=sel)
+    assert s5["n_adapted_modules"] == cfg.n_layers * 2 * 2
+    loss5 = m_exp(x, labels=x)["loss"]
+    loss5.backward()
+    assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in m_exp.parameters() if p.requires_grad)
+
+    # 3. Router-only tuning (V6)
+    m_rtr = CinLM(cfg)
+    s6 = apply_cinlm_tuning_mode(m_rtr, "router_only")
+    assert s6["trainable_params"] == cfg.n_layers * cfg.d_model * cfg.n_routed_experts
+    loss6 = m_rtr(x, labels=x)["loss"]
+    loss6.backward()
+    assert all(p.grad is not None for p in m_rtr.parameters() if p.requires_grad)
+
+    # 4. YaRN context extension + global_attn_only LoRA + gradient_checkpointing
+    cfg_8k = get_preset_config("smoke")
+    cfg_8k.max_seq_len = 512
+    cfg_8k.rope_theta = 500000.0
+    cfg_8k.rope_scaling_factor = 4.0
+    cfg_8k.rope_orig_max_seq_len = 128
+    cfg_8k.__post_init__()
+    m_8k = CinLM(cfg_8k)
+    m_8k.gradient_checkpointing = True
+    s_glob = apply_cinlm_tuning_mode(m_8k, "global_attn_only", rank=4, alpha=8.0, dropout=0.0)
+    assert s_glob["trainable_params"] > 0
+    x_long = torch.randint(0, cfg_8k.vocab_size, (1, 192))
+    loss_8k = m_8k(x_long, labels=x_long)["loss"]
+    assert torch.isfinite(loss_8k)
+    loss_8k.backward()
+    assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in m_8k.parameters() if p.requires_grad)

@@ -65,6 +65,47 @@ class SparseReLU2MoE(nn.Module):
         self.register_buffer("expert_bias", torch.zeros(self.n_experts, dtype=torch.float32))
         self.register_buffer("_last_expert_counts", torch.zeros(self.n_experts, dtype=torch.float32), persistent=False)
 
+        # Lazy inference cache for fused grouped_mm weights (auto-invalidated on any weight/device/dtype change)
+        self._grouped_cache_key: Optional[Tuple] = None
+        self._grouped_w_up_t: Optional[torch.Tensor] = None
+        self._grouped_w_down_t: Optional[torch.Tensor] = None
+
+    def invalidate_expert_cache(self) -> None:
+        self._grouped_cache_key = None
+        self._grouped_w_up_t = None
+        self._grouped_w_down_t = None
+
+    def _can_use_grouped_mm(self, x: torch.Tensor) -> bool:
+        if not (hasattr(torch, "_grouped_mm") and x.is_cuda and x.dtype == torch.bfloat16):
+            return False
+        if (self.d_model % 8) != 0 or (self.experts[0].w_up.out_features % 8) != 0:
+            return False
+        # Only fuse plain nn.Linear experts (if wrapped e.g. by PEFT LoRA, fall back to module calls)
+        for exp in self.experts:
+            if type(exp.w_up) is not nn.Linear or type(exp.w_down) is not nn.Linear:
+                return False
+            if exp.w_up.bias is not None or exp.w_down.bias is not None:
+                return False
+        return True
+
+    def _get_grouped_weights(self, x: torch.Tensor) -> Tuple[torch.Tensor, torch.Tensor]:
+        if self.training:
+            self.invalidate_expert_cache()
+            w_up_t = torch.stack([e.w_up.weight.t() for e in self.experts], dim=0).contiguous()
+            w_down_t = torch.stack([e.w_down.weight.t() for e in self.experts], dim=0).contiguous()
+            return w_up_t, w_down_t
+
+        key = (
+            x.device,
+            x.dtype,
+            tuple((e.w_up.weight.data_ptr(), e.w_up.weight._version, e.w_down.weight.data_ptr(), e.w_down.weight._version) for e in self.experts),
+        )
+        if self._grouped_cache_key != key or self._grouped_w_up_t is None or self._grouped_w_down_t is None:
+            self._grouped_w_up_t = torch.stack([e.w_up.weight.t() for e in self.experts], dim=0).contiguous()
+            self._grouped_w_down_t = torch.stack([e.w_down.weight.t() for e in self.experts], dim=0).contiguous()
+            self._grouped_cache_key = key
+        return self._grouped_w_up_t, self._grouped_w_down_t
+
     @torch.no_grad()
     def update_router_bias(self) -> None:
         """DeepSeek-style auxiliary-loss-free bias update based on last forward load."""
@@ -125,35 +166,53 @@ class SparseReLU2MoE(nn.Module):
             counts = torch.bincount(topk_idx.reshape(-1), minlength=self.n_experts).float()
             self._last_expert_counts.copy_(counts)
 
-        # 3. True sparse token dispatch per expert (single argsort + contiguous slices, 1 sync/layer)
+        # 3. True sparse token dispatch per expert
         routed_out = torch.zeros_like(x_flat)
         ablate_set = set(ablate_experts) if ablate_experts else set()
 
         flat_expert_ids = topk_idx.reshape(-1)  # (N * K,)
         flat_token_ids = torch.arange(n_tokens, device=x.device).repeat_interleave(self.top_k)
         flat_weights = topk_weights.reshape(-1)  # (N * K,)
+        if ablate_set:
+            ablate_mask = torch.zeros(self.n_experts, device=x.device, dtype=torch.bool)
+            for exp_id in ablate_set:
+                if 0 <= int(exp_id) < self.n_experts:
+                    ablate_mask[int(exp_id)] = True
+            flat_weights = flat_weights.masked_fill(ablate_mask[flat_expert_ids], 0.0)
 
         sort_idx = torch.argsort(flat_expert_ids, stable=False)
         sorted_tok_ids = flat_token_ids.index_select(0, sort_idx)
         sorted_weights = flat_weights.index_select(0, sort_idx).unsqueeze(-1)
         sorted_x = x_flat.index_select(0, sorted_tok_ids)
 
-        counts_list = counts.to(dtype=torch.long).tolist()
         routed_zero_sum = torch.zeros(n_tokens, device=x.device, dtype=torch.float32) if return_telemetry else None
 
-        offset = 0
-        for exp_id, cnt in enumerate(counts_list):
-            if cnt == 0:
-                continue
-            end = offset + cnt
-            if exp_id not in ablate_set:
-                exp_in = sorted_x[offset:end]
-                exp_out, exp_stats = self.experts[exp_id](exp_in, return_stats=return_telemetry)
-                tok_ids = sorted_tok_ids[offset:end]
-                routed_out.index_add_(0, tok_ids, exp_out * sorted_weights[offset:end])
-                if return_telemetry and exp_stats is not None and routed_zero_sum is not None:
-                    routed_zero_sum.index_add_(0, tok_ids, exp_stats["relu2_zero_frac"] / self.top_k)
-            offset = end
+        if self._can_use_grouped_mm(x_flat) and (not self.training or n_tokens >= 64):
+            # Fused CUDA grouped GEMM path: zero CPU-GPU sync, 2 kernels per layer instead of 2*E
+            w_up_t, w_down_t = self._get_grouped_weights(x_flat)
+            offs = torch.cumsum(counts.to(dtype=torch.int32), dim=0, dtype=torch.int32)
+            # Explicit cast protects against torch.amp.autocast upcasting square() to fp32
+            sx = sorted_x.to(w_up_t.dtype)
+            act = F.relu(torch._grouped_mm(sx, w_up_t, offs=offs)).square().to(w_down_t.dtype)
+            exp_out = torch._grouped_mm(act, w_down_t, offs=offs).to(x_flat.dtype)
+            routed_out.index_add_(0, sorted_tok_ids, exp_out * sorted_weights)
+            if return_telemetry and routed_zero_sum is not None:
+                routed_zero_sum.index_add_(0, sorted_tok_ids, (act == 0).float().mean(dim=-1) / self.top_k)
+        else:
+            counts_list = counts.to(dtype=torch.long).tolist()
+            offset = 0
+            for exp_id, cnt in enumerate(counts_list):
+                if cnt == 0:
+                    continue
+                end = offset + cnt
+                if exp_id not in ablate_set:
+                    exp_in = sorted_x[offset:end]
+                    exp_out, exp_stats = self.experts[exp_id](exp_in, return_stats=return_telemetry)
+                    tok_ids = sorted_tok_ids[offset:end]
+                    routed_out.index_add_(0, tok_ids, exp_out * sorted_weights[offset:end])
+                    if return_telemetry and exp_stats is not None and routed_zero_sum is not None:
+                        routed_zero_sum.index_add_(0, tok_ids, exp_stats["relu2_zero_frac"] / self.top_k)
+                offset = end
 
         out = (shared_out + routed_out).view(bsz, seq_len, d_model)
 

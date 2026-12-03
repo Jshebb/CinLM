@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cinlm"
-version = "0.1.0"
-description = "CinLM: Hybrid Attention + Engram + Sparse ReLU² MoE PT-BR Small Language Model, designed for Frontier-LLM mechanistic interpretability"
+version = "0.2.0"
+description = "CinLM-1B-A200M: Sparse ReLU² MoE + Hybrid Attention (YaRN 8K) + Engram Conditional Memory PT-BR Small Language Model, built for mechanistic interpretability and single consumer-GPU training/inference"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

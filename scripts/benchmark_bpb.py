@@ -101,24 +101,45 @@ def load_val_texts(val_path: str | Path) -> List[str]:
 
 
 def _load_cinlm(ckpt_path: str, device: torch.device) -> Tuple[CinLM, Dict[str, Any]]:
-    ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
-    cfg_dict = dict(ckpt["config"])
+    import gc
+
+    try:
+        ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False, mmap=True)
+    except Exception:
+        ckpt = torch.load(ckpt_path, map_location="cpu", weights_only=False)
+    valid_fields = set(CinLMConfig.__dataclass_fields__.keys())
+    cfg_dict = {k: v for k, v in dict(ckpt["config"]).items() if k in valid_fields}
     for k in ("engram_layers", "engram_ngram_orders", "engram_table_sizes"):
         if k in cfg_dict and isinstance(cfg_dict[k], list):
             cfg_dict[k] = tuple(cfg_dict[k])
+    cfg_dict["mtp_num_heads"] = 0
     cfg = CinLMConfig(**cfg_dict)
-    model = CinLM(cfg).to(device).eval()
-    model.load_state_dict(ckpt["model"])
+
+    dtype = torch.bfloat16 if (device.type == "cuda" and torch.cuda.is_bf16_supported()) else torch.float32
+    sd = {k: v for k, v in ckpt["model"].items() if not k.startswith("mtp_")}
+    step = int(ckpt.get("step", 0)) + 1
+    tokens_seen = int(ckpt.get("tokens_seen", 0))
+    del ckpt
+
+    model = CinLM(cfg).to(dtype=dtype)
+    cast_sd = {k: (v.to(dtype=dtype) if v.is_floating_point() else v) for k, v in sd.items()}
+    del sd
+    if cfg.tie_word_embeddings and "lm_head.weight" not in cast_sd and "tok_emb.weight" in cast_sd:
+        cast_sd["lm_head.weight"] = cast_sd["tok_emb.weight"]
+    model.load_state_dict(cast_sd, strict=True)
+    del cast_sd
+    gc.collect()
+    if device.type == "cuda":
+        torch.cuda.empty_cache()
+
+    model = model.to(device).eval()
     meta = {
-        "step": int(ckpt.get("step", 0)) + 1,
-        "tokens_seen": int(ckpt.get("tokens_seen", 0)),
+        "step": step,
+        "tokens_seen": tokens_seen,
         "total_params": model.count_parameters()["exact_total"],
         "active_params": cfg.estimate_parameters()["active_per_token"],
         "loop_core_steps": cfg.loop_core_steps,
     }
-    del ckpt
-    if device.type == "cuda":
-        torch.cuda.empty_cache()
     return model, meta
 
 

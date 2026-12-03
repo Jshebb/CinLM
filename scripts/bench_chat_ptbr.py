@@ -13,7 +13,10 @@ import gc
 import json
 import platform
 import re
-import resource
+try:
+    import resource
+except ImportError:
+    resource = None  # type: ignore[assignment]
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -258,9 +261,14 @@ def eval_checkpoint(
             }
         )
 
-    # macOS ru_maxrss is in bytes; Linux is in KiB
-    rss_raw = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    peak_rss_gb = rss_raw / (1024 ** 3) if platform.system() == "Darwin" else rss_raw / (1024 ** 2)
+    # macOS ru_maxrss is in bytes; Linux is in KiB; Windows fallback via psutil
+    if resource is not None:
+        rss_raw = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        peak_rss_gb = rss_raw / (1024 ** 3) if platform.system() == "Darwin" else rss_raw / (1024 ** 2)
+    else:
+        import psutil
+
+        peak_rss_gb = psutil.Process().memory_info().rss / (1024 ** 3)
 
     del model
     gc.collect()
