@@ -75,7 +75,9 @@ Este relatório descreve o \textbf{CinLM}, uma família de SLMs para o portuguê
 
 \textbf{Contribuições.} (i) Uma plataforma aberta de pesquisa de 1,01\,B de parâmetros totais e 204\,M ativos, treinada com 2,0\,B de \textit{tokens} em uma GPU, com menor BPB que os modelos Qwen avaliados num teste pequeno da Wikipédia PT-BR (6 artigos, 204\,KB, sujeito a contaminação), ficando atrás do Tucano; (ii) um protocolo de BPB sem truncamento que elimina o viés entre tokenizadores; (iii) um laço de pós-treino verificado só por regras determinísticas; (iv) auditorias mecanísticas e transplante de representações entre arquiteturas; e (v) extensão controlada em GPU doméstica de 12\,GB (RTX 5070 Ti, Seção~\ref{sec:ext_5070ti}): aceleração $6{,}4\times$ sobre nossa referência PyTorch do MoE, benchmark conversacional PT-BR (200 casos; \mdl{V5\_ACT\_DPO} sem esquecimento mensurável de BPB), extensão $2.048\rightarrow 8.192$ via YaRN + LoRA global, e falseamento em escala ($N=200$) do transplante linear e da escrita no Engram.
 
-Relatamos apenas o que foi implementado e medido entre novembro e dezembro de 2026 (Seções~II--IV sobre as revisões \texttt{56feabf}/\texttt{5a5216b} em A100 e Apple A18 Pro; Seção~\ref{sec:ext_5070ti} sobre a campanha na RTX 5070 Ti publicada a partir de \texttt{5014d35}). Resultados observados e hipóteses de interpretação são separados ao longo do texto. A Tabela~\ref{tab:glossario} resume os termos técnicos usados.
+Relatamos apenas o que foi implementado e medido (nov.--dez.\ 2026; Seções~II--IV: \texttt{56feabf}/\texttt{5a5216b}; Seção~\ref{sec:ext_5070ti}:~\texttt{5014d35}).
+
+Resultados observados e hipóteses de interpretação são separados ao longo do texto; a Tabela~\ref{tab:glossario} resume os termos técnicos usados.
 
 \begin{table}[t]
 \centering
