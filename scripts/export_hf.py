@@ -112,14 +112,14 @@ import torch
 from transformers import PreTrainedModel
 from transformers.modeling_outputs import CausalLMOutputWithPast
 
-from .cinlm_core.config import CinLMConfig
-from .cinlm_core.model import CinLM
+from .cinlm_config import CinLMConfig
+from .cinlm_model import CinLM
 from .configuration_cinlm import CinLMHFConfig
 
 
 class CinLMForCausalLM(PreTrainedModel):
     config_class = CinLMHFConfig
-    _tied_weights_keys = ["model.lm_head.weight"]
+    _tied_weights_keys = {"model.lm_head.weight": "model.tok_emb.weight"}
 
     def __init__(self, config: CinLMHFConfig):
         super().__init__(config)
@@ -169,9 +169,23 @@ class CinLMForCausalLM(PreTrainedModel):
     def get_output_embeddings(self):
         return self.model.lm_head
 
-    def tie_weights(self):
+    def tie_weights(self, *args, **kwargs):
         if self.config.tie_word_embeddings:
             self.model.lm_head.weight = self.model.tok_emb.weight
+        # Recompute non-persistent RoPE buffers if transformers materialized them from meta (zeros)
+        if self.model.rope_cos.device.type != "meta":
+            import inspect
+            from .cinlm_attention import precompute_rope_cache
+
+            sig = inspect.signature(precompute_rope_cache)
+            kw = {"theta": self.model.config.rope_theta, "device": self.model.rope_cos.device}
+            if "scaling_factor" in sig.parameters:
+                kw["scaling_factor"] = getattr(self.model.config, "rope_scaling_factor", 1.0)
+            if "orig_max_seq_len" in sig.parameters:
+                kw["orig_max_seq_len"] = getattr(self.model.config, "rope_orig_max_seq_len", 2048)
+            cos, sin = precompute_rope_cache(self.model.config.max_seq_len, self.model.config.head_dim, **kw)
+            self.model.rope_cos.copy_(cos)
+            self.model.rope_sin.copy_(sin)
 
     def forward(
         self,
@@ -270,7 +284,7 @@ def main() -> None:
     parser.add_argument("--checkpoint", required=True, help="Path to CinLM .pt checkpoint")
     parser.add_argument("--tokenizer", required=True, help="Path to cinlm_bpe_32k.json")
     parser.add_argument("--out-dir", required=True, help="Output folder ready for huggingface-cli upload")
-    parser.add_argument("--repo-id", default="Jshebb/CinLM-260M-A100M")
+    parser.add_argument("--repo-id", default="jhse/CinLM-1B-A200M-Chat-V5-ACT-DPO")
     parser.add_argument("--license", default="apache-2.0", choices=["apache-2.0", "cc-by-nc-4.0"])
     parser.add_argument("--dtype", default="bf16", choices=["bf16", "fp16", "fp32"])
     args = parser.parse_args()
@@ -350,15 +364,22 @@ def main() -> None:
     }
     (out_dir / "tokenizer_config.json").write_text(json.dumps(tok_cfg, indent=2), encoding="utf-8")
 
-    # Bundle self-contained trust_remote_code modules (rewriting `from cinlm.` -> relative imports)
-    core_dst = out_dir / "cinlm_core"
-    core_dst.mkdir(parents=True, exist_ok=True)
-    (core_dst / "__init__.py").write_text("", encoding="utf-8")
+    # Bundle flat top-level trust_remote_code modules (transformers dynamic_module_utils
+    # requires single-level relative imports `from .cinlm_config import ...`, not subpackages)
     src_pkg = Path(__file__).resolve().parent.parent / "src" / "cinlm"
-    for mod in ("config.py", "attention.py", "engram.py", "moe.py", "model.py"):
-        code = (src_pkg / mod).read_text(encoding="utf-8")
-        code = code.replace("from cinlm.", "from .")
-        (core_dst / mod).write_text(code, encoding="utf-8")
+    mod_map = {
+        "config": "cinlm_config",
+        "attention": "cinlm_attention",
+        "engram": "cinlm_engram",
+        "moe": "cinlm_moe",
+        "model": "cinlm_model",
+    }
+    for src_stem, dst_stem in mod_map.items():
+        code = (src_pkg / f"{src_stem}.py").read_text(encoding="utf-8")
+        for k, v in mod_map.items():
+            code = code.replace(f"from cinlm.{k} import", f"from .{v} import")
+            code = code.replace(f"from .{k} import", f"from .{v} import")
+        (out_dir / f"{dst_stem}.py").write_text(code, encoding="utf-8")
 
     (out_dir / "configuration_cinlm.py").write_text(CONFIGURATION_PY, encoding="utf-8")
     (out_dir / "modeling_cinlm.py").write_text(MODELING_PY, encoding="utf-8")
