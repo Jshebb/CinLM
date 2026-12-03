@@ -10,7 +10,7 @@ O modelo principal, **`CinLM-1B-A200M`** (**1,01B** parâmetros totais / **204M*
 3. **Validado em inferência local** na RTX 5070 Ti (`1,91 GB` VRAM, Web UI + API OpenAI) e em **Apple A18 Pro (8 GB unificados, MPS FP16, `29,4 tok/s`, `3,39 GB` RSS)**.
 
 > **Pesos & Relatório Técnico:**
-> - **Pesos (`V5_ACT_DPO`, BF16 `safetensors`, 1,92 GB, Apache 2.0):** *publicação no Hugging Face em breve* (a exportação reprodutível está pronta em [`scripts/export_hf.py`](scripts/export_hf.py)).
+> - **Pesos públicos (Hugging Face, BF16 `safetensors`, 1,92 GB, Apache 2.0):** [`jhse/CinLM-1B-A200M-Chat-V5-ACT-DPO`](https://huggingface.co/jhse/CinLM-1B-A200M-Chat-V5-ACT-DPO)
 > - **Relatório Técnico (IEEE, PT-BR + Abstract EN):** código-fonte completo em [`paper/cinlm_ieee_preliminary.tex`](paper/cinlm_ieee_preliminary.tex) (compila direto no Overleaf; PDF compilado será adicionado em `paper/`). Todas as 11 figuras vetoriais estão em [`paper/figs/`](paper/figs/) e [`paper/generate_figures.py`](paper/generate_figures.py).
 
 ---
@@ -115,16 +115,18 @@ pip install -e ".[dev]"
 python -m pytest -q
 ```
 
-### 2. Rodar o Chat Web Local + API OpenAI (RTX 5070 Ti / CUDA / MPS / CPU)
+### 2. Baixar os pesos do Hugging Face e rodar o Chat Local (CUDA / MPS / CPU)
 ```bash
-python scripts/serve_chat.py --port 8088
-# Interface Web: http://127.0.0.1:8088 (streaming SSE, Min-P, troca de checkpoints ao vivo)
-# API OpenAI:    http://127.0.0.1:8088/v1/chat/completions
+# Baixar os pesos BF16 safetensors (~1,92 GB)
+python -c "from huggingface_hub import snapshot_download; snapshot_download('jhse/CinLM-1B-A200M-Chat-V5-ACT-DPO', local_dir='artifacts/cinlm_1b_v5_act_dpo_hf')"
+
+# Subir Interface Web (http://127.0.0.1:8088) + API OpenAI (/v1/chat/completions)
+python scripts/serve_chat.py --port 8088 --model cinlm-1b-v5-act-dpo-hf
 ```
 
 Ou no terminal:
 ```bash
-python scripts/chat_ptbr.py --checkpoint checkpoints/v5_act_dpo_8k.pt --tokenizer data/cinlm_bpe_32k.json
+python scripts/chat_ptbr.py --checkpoint artifacts/cinlm_1b_v5_act_dpo_hf
 ```
 
 ### 3. Reproduzir avaliações, treino e figuras do artigo

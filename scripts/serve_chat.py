@@ -1031,12 +1031,18 @@ def main() -> None:
     parser.add_argument("--dtype", default="auto", choices=["auto", "bf16", "fp16", "fp32"])
     args = parser.parse_args()
 
+    tok_path = Path(args.tokenizer)
+    if not tok_path.exists():
+        hf_tok = REPO_ROOT / "artifacts" / "cinlm_1b_v5_act_dpo_hf" / "tokenizer.json"
+        if hf_tok.exists():
+            tok_path = hf_tok
+
     device = _pick_device(args.device)
     dtype = _pick_dtype(args.dtype, device)
     runtime = CinLMRuntime(
         catalog=DEFAULT_MODELS,
         default_model_id=args.model,
-        tokenizer_path=Path(args.tokenizer),
+        tokenizer_path=tok_path,
         device=device,
         dtype=dtype,
     )
