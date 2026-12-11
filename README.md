@@ -85,9 +85,9 @@ CinLM/
 ├── benchmarks/conversation_ptbr/  # Benchmark fixo PT-BR (120 dev, 80 test selado + SHA-256, rubric, judge_prompt)
 ├── paper/
 │   ├── cinlm_ieee_preliminary.tex # Artigo IEEE completo (compila direto no Overleaf com TikZ/pgfplots)
-│   ├── generate_figures.py        # Gera todas as 11 figuras vetoriais PDF/PNG (+ fallback SVG)
-│   ├── generate_figures_svg.py    # Gerador SVG zero-dependências (Windows/macOS/Linux)
-│   └── figs/                      # Figuras vetoriais geradas (PDF, PNG, SVG)
+│   ├── generate_figures.py        # Gera as 11 figuras em PDF e as prévias das figuras 8–11 em PNG
+│   ├── generate_figures_svg.py    # Gera as figuras 8–11 em SVG sem dependências
+│   └── figs/                      # Figuras em PDF e prévias em PNG
 ├── scripts/
 │   ├── serve_chat.py              # Chat Web UI local + API OpenAI (/v1/chat/completions) com Min-P e SSE
 │   ├── chat_ptbr.py               # Chat interativo no terminal (CUDA / MPS / CPU)
@@ -131,7 +131,7 @@ python scripts/chat_ptbr.py --checkpoint artifacts/cinlm_1b_v5_act_dpo_hf
 
 ### 3. Reproduzir avaliações, treino e figuras do artigo
 ```bash
-# Gerar todas as 11 figuras do artigo (PDF/PNG ou SVG)
+# Gerar as figuras do artigo (PDF/PNG com matplotlib, SVG para as figuras 8–11 sem matplotlib)
 python paper/generate_figures.py
 
 # Avaliar no benchmark conversacional dev (120 casos) + BPB
@@ -154,4 +154,4 @@ python scripts/platos_key_scale.py --checkpoint checkpoints/v5_act_dpo.pt --toke
 - **Portabilidade do speedup:** a aceleração `6,4×` usa `torch._grouped_mm` em CUDA/Blackwell e ainda não foi portada para MPS/CPU.
 
 ## Licença
-Código e artefatos sob licença **Apache 2.0**.
+Código e artefatos sob licença [Apache 2.0](LICENSE).

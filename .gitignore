@@ -3,6 +3,8 @@ __pycache__/
 *.pyc
 *.egg-info/
 .pytest_cache/
+/build/
+/dist/
 runs/
 artifacts/
 checkpoints/
@@ -11,3 +13,6 @@ eval_outputs/
 *.pt
 *.safetensors
 .DS_Store
+
+# Alternate paper figures generated on demand.
+/paper/figs/*.svg

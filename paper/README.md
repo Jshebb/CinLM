@@ -4,9 +4,9 @@ Este diretório contém o manuscrito completo em formato **IEEEtran (conference)
 
 ## Arquivos
 - [`cinlm_ieee_preliminary.tex`](cinlm_ieee_preliminary.tex): manuscrito completo em PT-BR (com *abstract* em inglês), tabelas e **todas as 11 figuras em TikZ/pgfplots nativo** (compila direto no Overleaf sem precisar subir arquivos externos de imagem).
-- [`generate_figures.py`](generate_figures.py): gera versões vetoriais independentes (`PDF` + `PNG` em `paper/figs/`) de todas as 11 figuras via `matplotlib` (com fallback automático para SVG puro caso `matplotlib` não esteja disponível).
-- [`generate_figures_svg.py`](generate_figures_svg.py): gerador vetorial `SVG` zero-dependências para as Figuras 8–11.
-- `figs/`: figuras pré-geradas prontas para visualização no GitHub ou inclusão externa.
+- [`generate_figures.py`](generate_figures.py) gera as 11 figuras em PDF e as prévias das figuras 8–11 em PNG com `matplotlib`. Sem `matplotlib`, gera as figuras 8–11 em SVG.
+- [`generate_figures_svg.py`](generate_figures_svg.py) gera as figuras 8–11 em SVG sem dependências. Os SVGs são gerados localmente sob demanda.
+- [`figs/`](figs/) contém os PDFs e as prévias em PNG usados na documentação.
 
 ## Como compilar o PDF
 - **Overleaf (recomendado):** faça upload apenas de `cinlm_ieee_preliminary.tex` e compile com **pdfLaTeX** (TeX Live 2023+ com `pgfplots`, `tikz`, `booktabs`, `adjustbox`, `babel`). Todos os caracteres estão em Latin-1/ASCII seguro.

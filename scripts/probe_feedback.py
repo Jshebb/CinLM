@@ -14,7 +14,7 @@ Memory-safe 12 GB VRAM orchestration:
   CinLM (~2.02 GB BF16) and the teacher/judge (~6 GB 4-bit NF4) are NEVER resident in VRAM
   at the same time; each stage cleanly unloads GPU memory before the next stage begins.
 
-Decision Gate (from HANDOFF_5070TI.md):
+Strategy selection from the diagnostic probe:
   - If B improves meaningfully over A -> explore reflection prompting / activation steering (V7)
   - If C improves meaningfully over B -> investigate SDPO (V8)
   - If ONLY D improves meaningfully   -> prioritize surgical LoRA SFT (V2) and ACT-DPO (V3)
@@ -130,7 +130,7 @@ def build_synthetic_feedback_c(case: Dict[str, Any], failed_checks: List[str]) -
 
 
 def decide_strategy(summary: Dict[str, Any]) -> Dict[str, Any]:
-    """Apply the HANDOFF_5070TI.md evidence-based decision rule on A -> B -> C -> D recovery."""
+    """Recommend follow-up experiments based on recovery across conditions A to D."""
     a_pass = summary["conditions"]["A"]["pass_rate"]
     b_pass = summary["conditions"]["B"]["pass_rate"]
     c_pass = summary["conditions"]["C"]["pass_rate"]

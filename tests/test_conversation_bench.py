@@ -35,7 +35,7 @@ def test_conversation_ptbr_splits_counts_seal_and_disjointness() -> None:
     assert seal["n_cases"] == 80
     assert hashlib.sha256(test_path.read_bytes()).hexdigest() == seal["sha256"]
 
-    # Exact category distribution per HANDOFF_5070TI.md
+    # Match the per-split category counts in the benchmark rubric.
     for split_name, rows, key in (("dev", dev_rows, "dev_count"), ("test", test_rows, "test_count")):
         counts: dict[str, int] = {}
         for r in rows:
